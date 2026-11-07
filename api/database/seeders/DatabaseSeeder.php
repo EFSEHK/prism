@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             AppReleaseSettingsSeeder::class,
             NotificationCatalogSeeder::class,
             SchoolDataSeeder::class,
+            SubjectsSeeder::class,
         ]);
     }
 }
