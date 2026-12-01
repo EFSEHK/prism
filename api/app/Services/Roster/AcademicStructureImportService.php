@@ -51,13 +51,15 @@ class AcademicStructureImportService
 
         $grade = strtoupper($matches[1]);
         $sectionName = strtoupper($matches[2]);
-        $areaName = ucfirst(strtolower($matches[3]));
-        $canonicalLabel = "{$grade} {$sectionName} ".strtoupper($matches[3]);
+        $gender = strtoupper($matches[3]);
+        $areaName = $this->areaNameForGrade($grade, $gender);
+        $canonicalLabel = "{$grade} {$sectionName} {$gender}";
 
         if (isset($this->classMap[$canonicalLabel])) {
             return $this->classMap[$classLabel] = $this->classMap[$canonicalLabel];
         }
 
+        // Prefer seeded areas (Middle/Matric/College Boys|Girls) over plain Boys/Girls.
         $area = Area::query()->firstOrCreate(
             ['academic_year_id' => $year->id, 'name' => $areaName],
             ['section_head_user_id' => null]
@@ -80,6 +82,24 @@ class AcademicStructureImportService
             'section' => $section,
             'study_group' => $studyGroup,
         ];
+    }
+
+    /**
+     * Map AIMS gender token + grade onto seeded area names.
+     * e.g. 10TH + BOYS → "Matric Boys"
+     */
+    private function areaNameForGrade(string $grade, string $gender): string
+    {
+        $band = match ($grade) {
+            '6TH', '7TH', '8TH' => 'Middle',
+            '9TH', '10TH' => 'Matric',
+            '11TH', '12TH' => 'College',
+            default => throw new \InvalidArgumentException("Unsupported grade for area mapping: {$grade}"),
+        };
+
+        $genderLabel = $gender === 'BOYS' ? 'Boys' : 'Girls';
+
+        return "{$band} {$genderLabel}";
     }
 
     /**

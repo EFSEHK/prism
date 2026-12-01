@@ -36,12 +36,32 @@ function statusLabel(status) {
   return status || '—'
 }
 
+function sentenceCaseToken(value) {
+  if (value == null) return ''
+  const s = String(value).trim()
+  if (!s) return ''
+  if (/^\d/.test(s)) return s.toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
+}
+
+function formatClassSectionLabel(className, sectionName, areaName) {
+  const parts = []
+  if (className) parts.push(sentenceCaseToken(className))
+  if (sectionName) parts.push(sentenceCaseToken(sectionName))
+  const gender = classGender(areaName)
+  if (gender) parts.push(gender)
+  return parts.length ? parts.join(' ') : '—'
+}
+
+function formatSectionLabel(sectionName) {
+  if (!sectionName) return '—'
+  return sentenceCaseToken(sectionName)
+}
+
 function batchClassSection(batch) {
   const schoolClass = batch.section?.school_class ?? batch.section?.schoolClass
-  const cls = schoolClass ? classLabel(schoolClass) : null
-  const sec = batch.section?.name
-  if (cls && sec) return `${cls} · ${sec}`
-  return cls || sec || '—'
+  const areaName = schoolClass?.area?.name
+  return formatClassSectionLabel(schoolClass?.name, batch.section?.name, areaName)
 }
 
 function sortSections(items) {
@@ -74,7 +94,7 @@ function sectionsForClass(sections, classId) {
   const list = classId
     ? sections.filter((s) => String(s.school_class_id) === String(classId))
     : sections
-  return sortSections(list)
+  return sortSections(list).map((s) => ({ ...s, name: formatSectionLabel(s.name) }))
 }
 
 function permissionNames(list) {
@@ -103,17 +123,22 @@ function defaultTabId(tabs, perms) {
 }
 
 function classGender(areaName) {
-  return areaName?.toLowerCase().includes('boy') ? 'Boys' : 'Girls'
+  if (!areaName) return ''
+  return String(areaName).toLowerCase().includes('boy') ? 'Boys' : 'Girls'
 }
 
 function classLabel(c) {
   if (!c?.name) return '—'
-  return `${c.name} (${classGender(c.area?.name)})`
+  const gender = classGender(c.area?.name)
+  const grade = sentenceCaseToken(c.name)
+  return gender ? `${grade} ${gender}` : grade
 }
 
 function breakdownClassLabel(row) {
   if (!row?.class_name) return '—'
-  return `${row.class_name} (${classGender(row.area_name)})`
+  const gender = classGender(row.area_name)
+  const grade = sentenceCaseToken(row.class_name)
+  return gender ? `${grade} ${gender}` : grade
 }
 
 function Picker({ label, value, options, onChange, disabled }) {
@@ -750,7 +775,7 @@ function SummaryTab({ areas, classes, sections }) {
             breakdown.map((row) => (
               <Card
                 key={row.section_id}
-                title={`${breakdownClassLabel(row)} · ${row.section_name}`}
+                title={`${breakdownClassLabel(row)} · ${formatSectionLabel(row.section_name)}`}
                 sub={`Total ${row.total} · Present ${row.present} · Absent ${row.absent} · Leave ${row.leave}`}
               />
             ))

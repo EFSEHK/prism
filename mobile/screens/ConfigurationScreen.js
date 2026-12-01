@@ -51,9 +51,24 @@ function buildTabs(perms, roles) {
   return tabs
 }
 
+function sentenceCaseToken(value) {
+  if (value == null) return ''
+  const s = String(value).trim()
+  if (!s) return ''
+  if (/^\d/.test(s)) return s.toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
+}
+
+function classGender(areaName) {
+  if (!areaName) return ''
+  return String(areaName).toLowerCase().includes('boy') ? 'Boys' : 'Girls'
+}
+
 function classLabel(c) {
-  const area = c?.area?.name
-  return area ? `${c.name} (${area})` : c?.name || '—'
+  if (!c?.name) return '—'
+  const gender = classGender(c.area?.name)
+  const grade = sentenceCaseToken(c.name)
+  return gender ? `${grade} ${gender}` : grade
 }
 
 function ChipPicker({ label, value, options, onChange, disabled, emptyText }) {

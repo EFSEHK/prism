@@ -17,30 +17,30 @@ class SchoolDataSeeder extends Seeder
      */
     private const STRUCTURE = [
         'Middle Boys' => [
-            '6th' => ['Green', 'Blue', 'Orange'],
-            '7th' => ['White', 'Green', 'Blue', 'Orange'],
-            '8th' => ['White', 'Green', 'Blue', 'Orange'],
+            '6TH' => ['GREEN', 'BLUE', 'ORANGE'],
+            '7TH' => ['WHITE', 'GREEN', 'BLUE', 'ORANGE'],
+            '8TH' => ['WHITE', 'GREEN', 'BLUE', 'ORANGE'],
         ],
         'Middle Girls' => [
-            '6th' => ['Green', 'Blue'],
-            '7th' => ['Green', 'Blue', 'Orange'],
-            '8th' => ['Green', 'Blue', 'Orange'],
+            '6TH' => ['GREEN', 'BLUE'],
+            '7TH' => ['GREEN', 'BLUE', 'ORANGE'],
+            '8TH' => ['GREEN', 'BLUE', 'ORANGE'],
         ],
         'Matric Boys' => [
-            '9th' => ['White', 'Green', 'Blue', 'Orange'],
-            '10th' => ['White', 'Green', 'Orange', 'Blue'],
+            '9TH' => ['WHITE', 'GREEN', 'BLUE', 'ORANGE'],
+            '10TH' => ['WHITE', 'GREEN', 'ORANGE', 'BLUE'],
         ],
         'Matric Girls' => [
-            '9th' => ['White', 'Green', 'Blue'],
-            '10th' => ['Green', 'White', 'Blue'],
+            '9TH' => ['WHITE', 'GREEN', 'BLUE'],
+            '10TH' => ['GREEN', 'WHITE', 'BLUE'],
         ],
         'College Boys' => [
-            '11th' => ['White', 'Green', 'Blue'],
-            '12th' => ['White', 'Green', 'Blue'],
+            '11TH' => ['WHITE', 'GREEN', 'BLUE'],
+            '12TH' => ['WHITE', 'GREEN', 'BLUE'],
         ],
         'College Girls' => [
-            '11th' => ['White', 'Green', 'Blue', 'Red'],
-            '12th' => ['White', 'Green', 'Blue', 'Red'],
+            '11TH' => ['WHITE', 'GREEN', 'BLUE', 'RED'],
+            '12TH' => ['WHITE', 'GREEN', 'BLUE', 'RED'],
         ],
     ];
 

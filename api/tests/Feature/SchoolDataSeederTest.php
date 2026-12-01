@@ -41,11 +41,11 @@ class SchoolDataSeederTest extends TestCase
 
         $sixth = SchoolClass::query()
             ->where('area_id', $middleBoys->id)
-            ->where('name', '6th')
+            ->where('name', '6TH')
             ->firstOrFail();
 
         $this->assertEquals(
-            ['Green', 'Blue', 'Orange'],
+            ['GREEN', 'BLUE', 'ORANGE'],
             $sixth->sections()->orderBy('sequence')->pluck('name')->all()
         );
 
@@ -56,11 +56,11 @@ class SchoolDataSeederTest extends TestCase
 
         $eleventhGirls = SchoolClass::query()
             ->where('area_id', $collegeGirls->id)
-            ->where('name', '11th')
+            ->where('name', '11TH')
             ->firstOrFail();
 
         $this->assertEquals(
-            ['White', 'Green', 'Blue', 'Red'],
+            ['WHITE', 'GREEN', 'BLUE', 'RED'],
             $eleventhGirls->sections()->orderBy('sequence')->pluck('name')->all()
         );
     }

@@ -314,7 +314,7 @@
             <tbody>
               <tr v-for="row in cumulativeBreakdown" :key="row.section_id">
                 <td>{{ breakdownClassLabel(row) }}</td>
-                <td class="cell-name">{{ row.section_name }}</td>
+                <td class="cell-name">{{ formatSectionLabel(row.section_name) }}</td>
                 <td class="col-status">{{ row.total }}</td>
                 <td class="col-status">{{ row.present }}</td>
                 <td class="col-status">{{ row.absent }}</td>
@@ -361,6 +361,11 @@ import api from '../api/client'
 import SearchableSelect from '../components/SearchableSelect.vue'
 import { usePermissions } from '../composables/usePermissions'
 import { formatDate, todayInputDate, monthStartInputDate, sortByRollNo } from '../composables/format'
+import {
+  formatClassLabel,
+  formatClassSectionLabel,
+  formatSectionLabel,
+} from '../utils/academicLabels'
 
 const { can } = usePermissions()
 const canMark = computed(() => can('mark_attendance'))
@@ -473,21 +478,15 @@ function sectionsForClass(classIdValue) {
 }
 
 function toOptions(items) {
-  return items.map((i) => ({ value: String(i.id), label: i.name }))
-}
-
-function classGender(areaName) {
-  return areaName?.toLowerCase().includes('boy') ? 'Boys' : 'Girls'
+  return items.map((i) => ({ value: String(i.id), label: formatSectionLabel(i.name) }))
 }
 
 function classLabel(c) {
-  if (!c?.name) return '—'
-  return `${c.name} (${classGender(c.area?.name)})`
+  return formatClassLabel(c?.name, c?.area?.name)
 }
 
 function breakdownClassLabel(row) {
-  if (!row?.class_name) return '—'
-  return `${row.class_name} (${classGender(row.area_name)})`
+  return formatClassLabel(row?.class_name, row?.area_name)
 }
 
 const classOptions = computed(() =>
@@ -517,10 +516,8 @@ function statusLabel(status) {
 
 function batchClassSection(batch) {
   const schoolClass = batch.section?.school_class ?? batch.section?.schoolClass
-  const cls = schoolClass ? classLabel(schoolClass) : null
-  const sec = batch.section?.name
-  if (cls && sec) return `${cls} · ${sec}`
-  return cls || sec || '—'
+  const areaName = schoolClass?.area?.name ?? batch.section?.school_class?.area?.name
+  return formatClassSectionLabel(schoolClass?.name, batch.section?.name, areaName)
 }
 
 function setDefaultTab() {

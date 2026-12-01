@@ -101,7 +101,8 @@ class AttendanceController extends Controller
             return $batch->load([
                 'records.student:id,first_name,last_name,roll_no',
                 'section:id,name,school_class_id',
-                'section.schoolClass:id,name',
+                'section.schoolClass:id,name,area_id',
+                'section.schoolClass.area:id,name',
             ]);
         });
 
@@ -123,7 +124,8 @@ class AttendanceController extends Controller
         return response()->json($attendanceBatch->fresh([
             'records.student:id,first_name,last_name,roll_no',
             'section:id,name,school_class_id',
-            'section.schoolClass:id,name',
+            'section.schoolClass:id,name,area_id',
+            'section.schoolClass.area:id,name',
         ]));
     }
 
@@ -173,7 +175,8 @@ class AttendanceController extends Controller
             return $attendanceBatch->fresh([
                 'records.student:id,first_name,last_name,roll_no',
                 'section:id,name,school_class_id',
-                'section.schoolClass:id,name',
+                'section.schoolClass:id,name,area_id',
+                'section.schoolClass.area:id,name',
             ]);
         });
 

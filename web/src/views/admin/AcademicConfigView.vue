@@ -485,6 +485,11 @@ import api from '../../api/client'
 import { usePermissions } from '../../composables/usePermissions'
 import SearchableSelect from '../../components/SearchableSelect.vue'
 import AdminBackNav from '../../components/AdminBackNav.vue'
+import {
+  formatClassLabel,
+  formatSectionLabel,
+  formatStudyGroupLabel,
+} from '../../utils/academicLabels'
 
 const { canManageAcademic, canManageRoster } = usePermissions()
 
@@ -666,16 +671,16 @@ const enrollClassOptions = computed(() =>
   enrollClasses.value.map((c) => ({ value: String(c.id), label: classLabel(c) }))
 )
 const enrollSectionOptions = computed(() =>
-  enrollSections.value.map((s) => ({ value: String(s.id), label: s.name }))
+  enrollSections.value.map((s) => ({ value: String(s.id), label: formatSectionLabel(s.name) }))
 )
 const enrollGroupFormOptions = computed(() =>
-  allStudyGroups.value.map((g) => ({ value: String(g.id), label: g.name }))
+  allStudyGroups.value.map((g) => ({ value: String(g.id), label: formatStudyGroupLabel(g.name) }))
 )
 const enrollFilterSectionOptions = computed(() =>
-  enrollFilterSections.value.map((s) => ({ value: String(s.id), label: s.name }))
+  enrollFilterSections.value.map((s) => ({ value: String(s.id), label: formatSectionLabel(s.name) }))
 )
 const enrollFilterGroupOptions = computed(() =>
-  allStudyGroups.value.map((g) => ({ value: String(g.id), label: g.name }))
+  allStudyGroups.value.map((g) => ({ value: String(g.id), label: formatStudyGroupLabel(g.name) }))
 )
 const hasEnrollScope = computed(
   () => !!enrollFilterClassId.value && !!enrollFilterSectionId.value
@@ -702,12 +707,11 @@ const filteredStudents = computed(() => {
 })
 
 function classLabel(c) {
-  const area = c.area?.name
-  return area ? `${c.name} (${area})` : c.name
+  return formatClassLabel(c?.name, c?.area?.name)
 }
 
 function groupLabel(g) {
-  return g.name
+  return formatStudyGroupLabel(g?.name)
 }
 
 function studentStudyGroup(st) {
@@ -727,9 +731,9 @@ function studentClassName(st) {
 }
 
 function studentSectionName(st) {
-  if (st.section?.name) return st.section.name
+  if (st.section?.name) return formatSectionLabel(st.section.name)
   const section = enrollSectionLookup.value.find((s) => String(s.id) === String(st.section_id))
-  return section?.name ?? '—'
+  return section?.name ? formatSectionLabel(section.name) : '—'
 }
 
 function studentGroupName(st) {

@@ -41,7 +41,7 @@ class AimsImportTest extends TestCase
             'ends_on' => '2027-03-31',
             'is_current' => true,
         ]);
-        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Boys']);
+        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Middle Boys']);
         $schoolClass = SchoolClass::query()->create(['area_id' => $area->id, 'name' => '6TH', 'grade_level' => '6TH']);
         $section = Section::query()->create(['school_class_id' => $schoolClass->id, 'name' => 'GREEN']);
         StudyGroup::query()->create(['name' => '6TH GREEN BOYS']);
@@ -80,7 +80,7 @@ class AimsImportTest extends TestCase
             'ends_on' => '2027-03-31',
             'is_current' => true,
         ]);
-        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Boys']);
+        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Middle Boys']);
         $schoolClass = SchoolClass::query()->create(['area_id' => $area->id, 'name' => '6TH', 'grade_level' => '6TH']);
         $section = Section::query()->create(['school_class_id' => $schoolClass->id, 'name' => 'GREEN']);
         StudyGroup::query()->create(['name' => '6TH GREEN BOYS']);
@@ -130,6 +130,10 @@ class AimsImportTest extends TestCase
 
         $this->assertDatabaseHas('study_groups', ['name' => '10TH WHITE GIRLS']);
         $this->assertDatabaseHas('study_groups', ['name' => '11TH BLUE BOYS']);
+        $this->assertDatabaseHas('areas', ['name' => 'Matric Girls']);
+        $this->assertDatabaseHas('areas', ['name' => 'College Boys']);
+        $this->assertDatabaseMissing('areas', ['name' => 'Girls']);
+        $this->assertDatabaseMissing('areas', ['name' => 'Boys']);
         $this->assertDatabaseHas('students', ['admission_no' => '10004']);
         $this->assertDatabaseHas('students', ['admission_no' => '10005']);
     }
@@ -172,7 +176,7 @@ class AimsImportTest extends TestCase
             'ends_on' => '2027-03-31',
             'is_current' => true,
         ]);
-        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Boys']);
+        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Middle Boys']);
         $schoolClass = SchoolClass::query()->create(['area_id' => $area->id, 'name' => '6TH', 'grade_level' => '6TH']);
         $section = Section::query()->create(['school_class_id' => $schoolClass->id, 'name' => 'GREEN']);
         $group = StudyGroup::query()->create(['name' => '6TH GREEN BOYS']);
@@ -206,7 +210,7 @@ class AimsImportTest extends TestCase
             'ends_on' => '2027-03-31',
             'is_current' => true,
         ]);
-        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Boys']);
+        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Middle Boys']);
         $schoolClass = SchoolClass::query()->create(['area_id' => $area->id, 'name' => '6TH', 'grade_level' => '6TH']);
         $section = Section::query()->create(['school_class_id' => $schoolClass->id, 'name' => 'GREEN']);
         StudyGroup::query()->create(['name' => '6TH GREEN BOYS']);
