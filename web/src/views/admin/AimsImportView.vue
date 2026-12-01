@@ -122,7 +122,7 @@ import api from '../../api/client'
 import AdminBackNav from '../../components/AdminBackNav.vue'
 
 const importCards = [
-  { type: 'students', title: 'Students', description: 'AIMS export: admission_no, cnic, full_name, class_label (e.g. 11TH BLUE BOYS), roll_no, status=ADMITTED. Also accepts uid / student name / class / roll no aliases.', endpoint: 'students' },
+  { type: 'students', title: 'Students', description: 'AIMS export: admission_no, cnic, full_name, father_name, class_label (e.g. 11TH BLUE BOYS), roll_no, status=ADMITTED. Also accepts uid / student name / father / class / roll no aliases.', endpoint: 'students' },
   { type: 'attendance', title: 'Attendance', description: 'AIMS daily attendance: student_uid, student_r_uid, student_cnic, student_id, attendance_date, attendance_status (1–4), status', endpoint: 'attendance' },
   { type: 'fee_vouchers', title: 'Fee vouchers', description: 'AIMS fee vouchers: student_uid…, voucher, voucher_type, voucher_no, voucher_month, due_date, voucher_status, total_due, total_paid', endpoint: 'fee-vouchers' },
   { type: 'fee_deposits', title: 'Fee deposits', description: 'AIMS fee deposits: student_uid…, voucher, amount, fee_date, voucher_month, voucher_status', endpoint: 'fee-deposits' },

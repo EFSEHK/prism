@@ -122,6 +122,7 @@ class AimsStudentImporter
         $aliases = [
             'admission_no' => ['admission_no', 'uid', 'student_uid'],
             'full_name' => ['full_name', 'student name', 'student_name', 'name'],
+            'father_name' => ['father_name', 'father'],
             'class_label' => ['class_label', 'class'],
             'roll_no' => ['roll_no', 'roll no', 'roll'],
             'cnic' => ['cnic', 'student_cnic'],
@@ -155,6 +156,7 @@ class AimsStudentImporter
         $admissionNo = trim($row['admission_no'] ?? '');
         $cnic = $this->normalizeCnic($row['cnic'] ?? '');
         $fullName = trim($row['full_name'] ?? '');
+        $fatherName = trim($row['father_name'] ?? '');
         $classLabel = trim($row['class_label'] ?? '');
         $rollNo = trim($row['roll_no'] ?? '');
         $statusRaw = trim($row['status'] ?? '');
@@ -203,13 +205,14 @@ class AimsStudentImporter
         $firstName = $parts[0];
         $lastName = $parts[1] ?? '';
 
-        $student = DB::transaction(function () use ($admissionNo, $cnic, $firstName, $lastName, $rollNo, $resolved) {
+        $student = DB::transaction(function () use ($admissionNo, $cnic, $firstName, $lastName, $fatherName, $rollNo, $resolved) {
             return \App\Models\Student::query()->updateOrCreate(
                 ['admission_no' => $admissionNo],
                 [
                     'first_name' => $firstName,
                     'last_name' => $lastName,
                     'cnic' => $cnic ?: null,
+                    'father_name' => $fatherName !== '' ? $fatherName : null,
                     'roll_no' => $rollNo !== '' ? $rollNo : null,
                     'study_group_id' => $resolved['study_group']->id,
                     'section_id' => $resolved['section']->id,

@@ -50,8 +50,8 @@ class AimsImportTest extends TestCase
         $user->assignRole('accountant');
         $user->givePermissionTo('import_aims_data');
 
-        $csv = "admission_no,cnic,full_name,class_label,roll_no,status\n";
-        $csv .= "10001,3520212345671,Ali Khan,6TH GREEN BOYS,12,ADMITTED\n";
+        $csv = "admission_no,cnic,full_name,father_name,class_label,roll_no,status\n";
+        $csv .= "10001,3520212345671,Ali Khan,Imran Khan,6TH GREEN BOYS,12,ADMITTED\n";
 
         $file = UploadedFile::fake()->createWithContent('students_prism.csv', $csv);
 
@@ -66,6 +66,7 @@ class AimsImportTest extends TestCase
             'admission_no' => '10001',
             'first_name' => 'Ali',
             'last_name' => 'Khan',
+            'father_name' => 'Imran Khan',
             'section_id' => $section->id,
         ]);
 
@@ -89,8 +90,8 @@ class AimsImportTest extends TestCase
         $user->assignRole('accountant');
         $user->givePermissionTo('import_aims_data');
 
-        $csv = "uid,cnic,student name,class,roll no,status\n";
-        $csv .= "10003,3520212345673,Omar Ali,6TH GREEN BOYS,14,ADMITTED\n";
+        $csv = "uid,cnic,student name,father,class,roll no,status\n";
+        $csv .= "10003,3520212345673,Omar Ali,Ahmed Ali,6TH GREEN BOYS,14,ADMITTED\n";
 
         $file = UploadedFile::fake()->createWithContent('students_aims.csv', $csv);
 
@@ -105,6 +106,7 @@ class AimsImportTest extends TestCase
             'admission_no' => '10003',
             'first_name' => 'Omar',
             'last_name' => 'Ali',
+            'father_name' => 'Ahmed Ali',
             'section_id' => $section->id,
         ]);
     }
@@ -115,9 +117,9 @@ class AimsImportTest extends TestCase
         $user->assignRole('accountant');
         $user->givePermissionTo('import_aims_data');
 
-        $csv = "admission_no,cnic,full_name,class_label,roll_no,status\n";
-        $csv .= "10004,3520212345674,Zara Ali,10TH (OLD) WHITE GIRLS BIOLOGY,7,ADMITTED\n";
-        $csv .= "10005,3520212345675,Hassan Ali,11TH BLUE BOYS INTER-COMPUTER SCIENCES,8,ADMITTED\n";
+        $csv = "admission_no,cnic,full_name,father_name,class_label,roll_no,status\n";
+        $csv .= "10004,3520212345674,Zara Ali,Tariq Ali,10TH (OLD) WHITE GIRLS BIOLOGY,7,ADMITTED\n";
+        $csv .= "10005,3520212345675,Hassan Ali,,11TH BLUE BOYS INTER-COMPUTER SCIENCES,8,ADMITTED\n";
 
         $file = UploadedFile::fake()->createWithContent('students_labels.csv', $csv);
 
@@ -134,8 +136,14 @@ class AimsImportTest extends TestCase
         $this->assertDatabaseHas('areas', ['name' => 'College Boys']);
         $this->assertDatabaseMissing('areas', ['name' => 'Girls']);
         $this->assertDatabaseMissing('areas', ['name' => 'Boys']);
-        $this->assertDatabaseHas('students', ['admission_no' => '10004']);
-        $this->assertDatabaseHas('students', ['admission_no' => '10005']);
+        $this->assertDatabaseHas('students', [
+            'admission_no' => '10004',
+            'father_name' => 'Tariq Ali',
+        ]);
+        $this->assertDatabaseHas('students', [
+            'admission_no' => '10005',
+            'father_name' => null,
+        ]);
     }
 
     public function test_import_requires_permission(): void
@@ -218,8 +226,8 @@ class AimsImportTest extends TestCase
         $user = User::factory()->create();
         $user->assignRole('superadmin');
 
-        $csv = "admission_no,cnic,full_name,class_label,roll_no,status\n";
-        $csv .= "10002,3520212345672,Sara Khan,6TH GREEN BOYS,13,ADMITTED\n";
+        $csv = "admission_no,cnic,full_name,father_name,class_label,roll_no,status\n";
+        $csv .= "10002,3520212345672,Sara Khan,Bilal Khan,6TH GREEN BOYS,13,ADMITTED\n";
 
         $file = UploadedFile::fake()->createWithContent('students_efsc_ya.csv', $csv);
 
