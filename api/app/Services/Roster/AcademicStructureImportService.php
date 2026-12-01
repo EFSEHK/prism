@@ -35,7 +35,7 @@ class AcademicStructureImportService
      */
     public function resolveClass(string $classLabel, AcademicYear $year): array
     {
-        $classLabel = trim($classLabel);
+        $classLabel = $this->normalizeClassLabel($classLabel);
         if ($classLabel === '') {
             throw new \InvalidArgumentException('Empty class label.');
         }
@@ -44,13 +44,19 @@ class AcademicStructureImportService
             return $this->classMap[$classLabel];
         }
 
-        if (! preg_match('/^(\d+(?:ST|ND|RD|TH))\s+(\S+)\s+(BOYS|GIRLS)$/i', $classLabel, $matches)) {
+        // Accept canonical "6TH GREEN BOYS" and tolerate a trailing AIMS study-group suffix.
+        if (! preg_match('/^(\d+(?:ST|ND|RD|TH))\s+(\S+)\s+(BOYS|GIRLS)(?:\s+.+)?$/i', $classLabel, $matches)) {
             throw new \InvalidArgumentException("Unrecognized class format: {$classLabel}");
         }
 
         $grade = strtoupper($matches[1]);
         $sectionName = strtoupper($matches[2]);
         $areaName = ucfirst(strtolower($matches[3]));
+        $canonicalLabel = "{$grade} {$sectionName} ".strtoupper($matches[3]);
+
+        if (isset($this->classMap[$canonicalLabel])) {
+            return $this->classMap[$classLabel] = $this->classMap[$canonicalLabel];
+        }
 
         $area = Area::query()->firstOrCreate(
             ['academic_year_id' => $year->id, 'name' => $areaName],
@@ -66,14 +72,31 @@ class AcademicStructureImportService
             ['school_class_id' => $schoolClass->id, 'name' => $sectionName]
         );
 
-        $studyGroup = StudyGroup::query()->firstOrCreate(['name' => $classLabel]);
+        $studyGroup = StudyGroup::query()->firstOrCreate(['name' => $canonicalLabel]);
 
-        return $this->classMap[$classLabel] = [
+        return $this->classMap[$classLabel] = $this->classMap[$canonicalLabel] = [
             'area' => $area,
             'school_class' => $schoolClass,
             'section' => $section,
             'study_group' => $studyGroup,
         ];
+    }
+
+    /**
+     * Normalize AIMS/CSV class labels to "{GRADE} {COLOR} {GENDER}" (+ optional suffix).
+     */
+    private function normalizeClassLabel(string $classLabel): string
+    {
+        $classLabel = trim($classLabel);
+        if ($classLabel === '') {
+            return '';
+        }
+
+        // Drop parenthetical markers such as "10TH (OLD)" → "10TH".
+        $classLabel = preg_replace('/\s*\([^)]*\)\s*/', ' ', $classLabel) ?? $classLabel;
+        $classLabel = preg_replace('/\s+/', ' ', trim($classLabel)) ?? $classLabel;
+
+        return strtoupper($classLabel);
     }
 
     /**

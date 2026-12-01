@@ -82,12 +82,12 @@ import api from '../../api/client'
 import AdminBackNav from '../../components/AdminBackNav.vue'
 
 const importCards = [
-  { type: 'students', title: 'Students', description: 'SAP export: uid (or admission_no), cnic, student name (or full_name), class (or class_label), roll no, status', endpoint: 'students' },
-  { type: 'attendance', title: 'Attendance', description: 'Daily attendance CSV from AIMS (SAP export)', endpoint: 'attendance' },
-  { type: 'fee_vouchers', title: 'Fee vouchers', description: 'Fee voucher CSV from AIMS (SAP export)', endpoint: 'fee-vouchers' },
-  { type: 'fee_deposits', title: 'Fee deposits', description: 'Fee deposit CSV from AIMS (SAP export)', endpoint: 'fee-deposits' },
-  { type: 'test_results', title: 'Test results', description: 'student_tests_export_*.csv', endpoint: 'test-results' },
-  { type: 'exam_results', title: 'Exam results', description: 'student_exams_export_*.csv', endpoint: 'exam-results' },
+  { type: 'students', title: 'Students', description: 'AIMS export: admission_no, cnic, full_name, class_label (e.g. 11TH BLUE BOYS), roll_no, status=ADMITTED. Also accepts uid / student name / class / roll no aliases.', endpoint: 'students' },
+  { type: 'attendance', title: 'Attendance', description: 'AIMS daily attendance: student_uid, student_r_uid, student_cnic, student_id, attendance_date, attendance_status (1–4), status', endpoint: 'attendance' },
+  { type: 'fee_vouchers', title: 'Fee vouchers', description: 'AIMS fee vouchers: student_uid…, voucher, voucher_type, voucher_no, voucher_month, due_date, voucher_status, total_due, total_paid', endpoint: 'fee-vouchers' },
+  { type: 'fee_deposits', title: 'Fee deposits', description: 'AIMS fee deposits: student_uid…, voucher, amount, fee_date, voucher_month, voucher_status', endpoint: 'fee-deposits' },
+  { type: 'test_results', title: 'Test results', description: 'AIMS student_tests_export: student_uid…, subject, test_number, test_date, total_marks, obtained_marks, status', endpoint: 'test-results' },
+  { type: 'exam_results', title: 'Exam results', description: 'AIMS student_exams_export: student_uid…, exam_name, subject, exam_date, total_marks, obtained_marks, status', endpoint: 'exam-results' },
 ]
 
 const files = reactive({})

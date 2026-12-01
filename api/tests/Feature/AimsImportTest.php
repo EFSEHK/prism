@@ -109,6 +109,31 @@ class AimsImportTest extends TestCase
         ]);
     }
 
+    public function test_students_csv_import_normalizes_aims_class_labels(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('accountant');
+        $user->givePermissionTo('import_aims_data');
+
+        $csv = "admission_no,cnic,full_name,class_label,roll_no,status\n";
+        $csv .= "10004,3520212345674,Zara Ali,10TH (OLD) WHITE GIRLS BIOLOGY,7,ADMITTED\n";
+        $csv .= "10005,3520212345675,Hassan Ali,11TH BLUE BOYS INTER-COMPUTER SCIENCES,8,ADMITTED\n";
+
+        $file = UploadedFile::fake()->createWithContent('students_labels.csv', $csv);
+
+        $this->actingAs($user)->postJson('/api/efsc/import/aims/students', [
+            'file' => $file,
+        ])
+            ->assertOk()
+            ->assertJsonPath('stats.succeeded', 2)
+            ->assertJsonPath('stats.failed', 0);
+
+        $this->assertDatabaseHas('study_groups', ['name' => '10TH WHITE GIRLS']);
+        $this->assertDatabaseHas('study_groups', ['name' => '11TH BLUE BOYS']);
+        $this->assertDatabaseHas('students', ['admission_no' => '10004']);
+        $this->assertDatabaseHas('students', ['admission_no' => '10005']);
+    }
+
     public function test_import_requires_permission(): void
     {
         $user = User::factory()->create();
