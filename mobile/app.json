@@ -2,13 +2,11 @@
   "expo": {
     "name": "EFSC-YA",
     "slug": "EFSC-YA-school",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -24,10 +22,8 @@
     },
     "android": {
       "package": "com.school.efscya",
-      "versionCode": 6,
-      "permissions": [
-        "REQUEST_INSTALL_PACKAGES"
-      ],
+      "versionCode": 7,
+      "permissions": ["REQUEST_INSTALL_PACKAGES"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
