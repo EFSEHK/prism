@@ -52,6 +52,32 @@ function Sync-GradleVersion {
     Write-Host "Synced build.gradle -> versionName=$version versionCode=$versionCode"
 }
 
+function Assert-WindowsLongPaths {
+    if ($env:OS -notmatch 'Windows') { return }
+
+    $enabled = 0
+    try {
+        $enabled = [int](Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled).LongPathsEnabled
+    } catch {
+        $enabled = 0
+    }
+
+    if ($enabled -eq 1) {
+        Write-Host "Windows LongPathsEnabled=1"
+        return
+    }
+
+    throw @"
+Windows long paths are disabled, so the New Architecture CMake build fails (react-native-svg path > 260 chars).
+
+Fix once (PowerShell as Administrator), then rebuild:
+  New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force
+
+Also ensure Android SDK CMake 3.31.6+ is installed (android.cmakeVersion in gradle.properties).
+See https://docs.expo.dev/troubleshooting/windows-long-paths/
+"@
+}
+
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
@@ -67,6 +93,20 @@ function Restore-EnvFiles {
     }
 }
 
+function Remove-PathSafe {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    # CMake nests object dirs past MAX_PATH; \\?\ lets Windows delete them.
+    $extended = if ($Path.StartsWith('\\?\')) { $Path } else { "\\?\$Path" }
+    cmd /c "rmdir /s /q `"$extended`"" | Out-Null
+    if (Test-Path -LiteralPath $Path) {
+        Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $Path) {
+        throw "Failed to delete $Path"
+    }
+}
+
 function Clear-JsBundleCache {
     # Avoid `gradlew clean` — new-arch CMake clean fails if codegen dirs are missing.
     $paths = @(
@@ -74,17 +114,24 @@ function Clear-JsBundleCache {
         (Join-Path $android 'app\build\intermediates\sourcemaps'),
         (Join-Path $android 'app\build\intermediates\sourcemap-js'),
         (Join-Path $android 'app\src\main\assets\index.android.bundle'),
-        (Join-Path $android 'app\build\outputs\apk\release')
+        (Join-Path $android 'app\build\outputs\apk\release'),
+        # Regenerate CMake files under the pinned CMake/Ninja version.
+        (Join-Path $android 'app\.cxx')
     )
     foreach ($p in $paths) {
-        if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+        if (Test-Path -LiteralPath $p -PathType Container) {
+            Remove-PathSafe -Path $p
+        }
+        elseif (Test-Path -LiteralPath $p) {
+            Remove-Item -LiteralPath $p -Force
+        }
     }
     Get-ChildItem $env:TEMP -Filter 'metro-*' -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     Get-ChildItem $env:TEMP -Filter 'haste-map-*' -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     $metroCache = Join-Path $mobile 'node_modules\.cache'
-    if (Test-Path $metroCache) { Remove-Item -Recurse -Force $metroCache }
+    if (Test-Path $metroCache) { Remove-PathSafe -Path $metroCache }
 }
 
 try {
@@ -92,6 +139,7 @@ try {
     Write-Host "EXPO_PUBLIC_API_URL=$prodUrl"
     Write-Host "version=$version versionCode=$versionCode"
 
+    Assert-WindowsLongPaths
     Sync-GradleVersion
 
     if (Test-Path $envDev) { Move-Item $envDev $envDevBak -Force }
