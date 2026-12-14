@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\StrongPassword;
 use App\Support\AuthActor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Role;
 
@@ -22,7 +22,7 @@ class UserController extends Controller
         $users = User::query()
             ->orderBy('name')
             ->with(['roles:id,name'])
-            ->get(['id', 'name', 'email', 'created_at']);
+            ->get(['id', 'name', 'email', 'created_at', 'disabled_at']);
 
         return response()->json($users);
     }
@@ -52,7 +52,7 @@ class UserController extends Controller
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
+            'password' => $validated['password'],
         ]);
 
         $this->syncRolesForActor($user, $validated['role_ids'] ?? []);
@@ -70,10 +70,16 @@ class UserController extends Controller
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'email' => ['sometimes', 'required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => 'nullable|string|min:8',
+            'password' => ['nullable', 'string'],
             'role_ids' => 'nullable|array',
             'role_ids.*' => 'exists:roles,id',
         ]);
+
+        if (! empty($validated['password'])) {
+            $request->validate([
+                'password' => [new StrongPassword($user->email, $user->email)],
+            ]);
+        }
 
         if (array_key_exists('name', $validated)) {
             $user->name = $validated['name'];
@@ -81,8 +87,9 @@ class UserController extends Controller
         if (array_key_exists('email', $validated)) {
             $user->email = $validated['email'];
         }
-        if (! empty($validated['password'])) {
-            $user->password = Hash::make($validated['password']);
+        $passwordChanged = ! empty($validated['password']);
+        if ($passwordChanged) {
+            $user->password = $validated['password'];
         }
         $user->save();
 
@@ -90,9 +97,46 @@ class UserController extends Controller
             $this->syncRolesForActor($user, $validated['role_ids']);
         }
 
+        if ($passwordChanged) {
+            $user->revokeSessionsAndDevices();
+        }
+
         $user->load(['roles:id,name']);
 
         return response()->json($user);
+    }
+
+    public function disable(Request $request, User $user): JsonResponse
+    {
+        abort_unless(AuthActor::canEditUsers(), 403);
+        abort_if($user->hasAnyRole(self::PROTECTED_ROLES) && ! AuthActor::user()?->hasRole('superadmin'), 403);
+        abort_if((int) $request->user()->id === (int) $user->id, 422, 'You cannot disable your own account.');
+
+        if ($user->hasAnyRole(['superadmin', 'admin'])) {
+            $remaining = User::query()
+                ->whereNull('disabled_at')
+                ->where('id', '!=', $user->id)
+                ->whereHas('roles', fn ($q) => $q->whereIn('name', ['superadmin', 'admin']))
+                ->count();
+            abort_if($remaining < 1, 422, 'Cannot disable the last active admin or superadmin.');
+        }
+
+        $user->disabled_at = now();
+        $user->save();
+        $user->revokeSessionsAndDevices();
+
+        return response()->json($user->fresh(['roles:id,name']));
+    }
+
+    public function enable(Request $request, User $user): JsonResponse
+    {
+        abort_unless(AuthActor::canEditUsers(), 403);
+        abort_if($user->hasAnyRole(self::PROTECTED_ROLES) && ! AuthActor::user()?->hasRole('superadmin'), 403);
+
+        $user->disabled_at = null;
+        $user->save();
+
+        return response()->json($user->fresh(['roles:id,name']));
     }
 
     public function syncRoles(Request $request, User $user): JsonResponse

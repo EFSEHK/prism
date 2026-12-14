@@ -46,6 +46,23 @@
             <td>{{ formatRoles(u.roles) }}</td>
             <td v-if="canEditUsers">
               <button type="button" class="linkish" @click="openEdit(u)">Edit</button>
+              <button
+                v-if="!u.disabled_at"
+                type="button"
+                class="linkish danger"
+                @click="disableUser(u)"
+              >
+                Disable
+              </button>
+              <button
+                v-else
+                type="button"
+                class="linkish"
+                @click="enableUser(u)"
+              >
+                Enable
+              </button>
+              <span v-if="u.disabled_at" class="muted small"> (disabled)</span>
             </td>
             <td v-if="canImpersonateUsers">
               <button
@@ -79,12 +96,12 @@
             <input v-model="form.email" type="email" required placeholder="user@efsc-ya.com" />
           </div>
           <div class="field">
-            <span class="field-label">Password</span>
+            <span class="field-label">{{ editing ? 'Set / reset password' : 'Password' }}</span>
             <input
               v-model="form.password"
               type="password"
               :required="!editing"
-              :placeholder="editing ? 'Leave blank to keep current password' : 'Minimum 8 characters'"
+              :placeholder="editing ? 'Leave blank to keep current password' : 'Strong password required'"
             />
           </div>
           <div class="form-section">
@@ -250,6 +267,31 @@ async function viewAsUser(user) {
     router.push('/home')
   } catch (e) {
     err.value = e.response?.data?.message || 'Could not view as user'
+  }
+}
+
+async function disableUser(user) {
+  if (!confirm(`Disable ${user.name}?`)) return
+  err.value = ''
+  msg.value = ''
+  try {
+    await api.post(`/users/${user.id}/disable`)
+    msg.value = 'User disabled.'
+    await load()
+  } catch (e) {
+    err.value = e.response?.data?.message || 'Disable failed'
+  }
+}
+
+async function enableUser(user) {
+  err.value = ''
+  msg.value = ''
+  try {
+    await api.post(`/users/${user.id}/enable`)
+    msg.value = 'User enabled.'
+    await load()
+  } catch (e) {
+    err.value = e.response?.data?.message || 'Enable failed'
   }
 }
 

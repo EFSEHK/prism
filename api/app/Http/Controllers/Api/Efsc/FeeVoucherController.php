@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Api\Efsc;
 use App\Http\Controllers\Controller;
 use App\Models\FeeVoucher;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Reports\ReportScope;
 use App\Support\NotificationFeatureKeys;
 use Illuminate\Http\Request;
 
 class FeeVoucherController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ReportScope $scope)
     {
         $q = FeeVoucher::query()->with(['student:id,first_name,last_name,admission_no']);
 
@@ -19,6 +20,23 @@ class FeeVoucherController extends Controller
             $q->whereIn('student_id', $ids);
         } elseif (! $request->user()->can('manage_fee_vouchers') && ! $request->user()->can('view_fee_accounting')) {
             abort(403);
+        } elseif (! $scope->isUnscoped($request->user(), forFees: true) && $scope->enforceEnabled()) {
+            $sectionIds = $scope->assignedSectionIds($request->user());
+            $studyGroupIds = $scope->assignedStudyGroupIds($request->user());
+            if ($sectionIds === [] && $studyGroupIds === []) {
+                $q->whereRaw('1 = 0');
+            } else {
+                $q->whereHas('student', function ($sq) use ($sectionIds, $studyGroupIds) {
+                    $sq->where(function ($inner) use ($sectionIds, $studyGroupIds) {
+                        if ($sectionIds !== []) {
+                            $inner->orWhereIn('section_id', $sectionIds);
+                        }
+                        if ($studyGroupIds !== []) {
+                            $inner->orWhereIn('study_group_id', $studyGroupIds);
+                        }
+                    });
+                });
+            }
         }
 
         if ($request->filled('submission_status')) {
@@ -38,6 +56,9 @@ class FeeVoucherController extends Controller
             'file' => 'nullable|file|max:10240|mimes:pdf,jpg,jpeg,png',
             'file_path' => 'nullable|string|max:2048',
         ]);
+
+        $student = \App\Models\Student::query()->findOrFail($data['student_id']);
+        abort_unless($student->is_active, 422, 'Cannot create voucher for inactive student.');
 
         $filePath = $data['file_path'] ?? null;
         if ($request->hasFile('file')) {

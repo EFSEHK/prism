@@ -50,6 +50,32 @@ class TimetableController extends Controller
         );
     }
 
+    public function slotsUpdate(Request $request, TimetableSlot $timetableSlot)
+    {
+        abort_unless($request->user()->can('manage_timetable'), 403);
+
+        $data = $request->validate([
+            'study_group_id' => 'sometimes|required|exists:study_groups,id',
+            'subject_id' => 'nullable|exists:subjects,id',
+            'day_of_week' => 'sometimes|required|integer|min:0|max:6',
+            'start_time' => 'sometimes|required|date_format:H:i',
+            'end_time' => 'sometimes|required|date_format:H:i',
+            'room' => 'nullable|string|max:64',
+        ]);
+
+        $timetableSlot->update($data);
+
+        return response()->json($timetableSlot->fresh()->load(['subject:id,name', 'studyGroup:id,name']));
+    }
+
+    public function slotsDestroy(Request $request, TimetableSlot $timetableSlot)
+    {
+        abort_unless($request->user()->can('manage_timetable'), 403);
+        $timetableSlot->delete();
+
+        return response()->json(null, 204);
+    }
+
     public function datesheetIndex(Request $request)
     {
         abort_unless(
@@ -87,10 +113,11 @@ class TimetableController extends Controller
         if ($notify) {
             $studentIds = $entry->school_class_id
                 ? Student::query()
+                    ->where('is_active', true)
                     ->whereHas('section', fn ($q) => $q->where('school_class_id', $entry->school_class_id))
                     ->pluck('id')
                     ->all()
-                : Student::query()->pluck('id')->all();
+                : Student::query()->where('is_active', true)->pluck('id')->all();
 
             if ($studentIds !== []) {
                 $dispatchService->create(
@@ -111,6 +138,31 @@ class TimetableController extends Controller
         }
 
         return response()->json($entry->load(['schoolClass:id,name', 'subject:id,name']), 201);
+    }
+
+    public function datesheetUpdate(Request $request, DatesheetEntry $datesheetEntry)
+    {
+        abort_unless($request->user()->can('manage_timetable'), 403);
+
+        $data = $request->validate([
+            'title' => 'sometimes|required|string|max:255',
+            'exam_date' => 'sometimes|required|date',
+            'school_class_id' => 'nullable|exists:school_classes,id',
+            'subject_id' => 'nullable|exists:subjects,id',
+            'notes' => 'nullable|string',
+        ]);
+
+        $datesheetEntry->update($data);
+
+        return response()->json($datesheetEntry->fresh()->load(['schoolClass:id,name', 'subject:id,name']));
+    }
+
+    public function datesheetDestroy(Request $request, DatesheetEntry $datesheetEntry)
+    {
+        abort_unless($request->user()->can('manage_timetable'), 403);
+        $datesheetEntry->delete();
+
+        return response()->json(null, 204);
     }
 
     private function learnerStudyGroupIds(Request $request)

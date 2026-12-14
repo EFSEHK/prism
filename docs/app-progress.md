@@ -91,7 +91,10 @@ Shipped and usable end-to-end (unless noted under Pending).
 | Approvals queue | Done | Done | Done |
 | Leave (submit / decide) | Done | Done | Done |
 | In-app notifications | Done | Done | Done |
-| Device token registration | Done | — | Missing client |
+| Device token registration | Done | — | Done (native FCM/APNs token; sends only when `FCM_ENABLED`) |
+| Audit log | Done | Done | N/A |
+| Report card PDF | Done | Done (from Reports) | N/A |
+| Parent–student attach / detach | Done | Done (roster) | N/A |
 
 #### Distribution
 
@@ -124,7 +127,7 @@ Gaps vs planned scope. Prefer Web for heavy admin until Mobile catches up.
 | Dedicated Reports page | Partial API only; no Web/Mobile page |
 | Settings page | Missing on Web + Mobile |
 | Fee deposits on Mobile | Import via AIMS on Web only |
-| Production push (FCM) | API stub logs only; no real FCM HTTP v1; Mobile does not register tokens |
+| Production push (FCM) | HTTP v1 is implemented behind `FCM_ENABLED` (default false, log stub). Needs a Firebase service account and `google-services.json` on device builds |
 
 ### Partial / incomplete
 
@@ -139,7 +142,7 @@ Gaps vs planned scope. Prefer Web for heavy admin until Mobile catches up.
 
 ### Planned but not production-ready
 
-- **FCM push** — `FcmNotificationSender` is a log stub; wire Firebase service account + Mobile `expo-notifications` / device-token client
+- **FCM push** — sender uses HTTP v1 when `FCM_ENABLED=true` and `FIREBASE_CREDENTIALS` is set; otherwise it logs. Mobile registers `getDevicePushTokenAsync` at `POST /api/efsc/device-tokens` and deletes it on logout. A real `google-services.json` is still required for device delivery (do not commit it)
 - **API completeness** — subjects, students, timetable, datesheet need full CRUD where Web already assumes richer flows
 - **Mobile parity** — staff marks entry, user/permission admin, fee deposit visibility
 
@@ -147,7 +150,7 @@ Gaps vs planned scope. Prefer Web for heavy admin until Mobile catches up.
 
 ## Still open (short list)
 
-1. Push (FCM) not production-ready  
+1. Push delivery still needs Firebase credentials and `FCM_ENABLED=true` (code path is in place; default is the log stub)  
 2. Full marks entry on Mobile → use Web  
 3. User create/edit & permission assign on Mobile → use Web  
 4. No Teachers entity; no standalone Reports / Settings pages  

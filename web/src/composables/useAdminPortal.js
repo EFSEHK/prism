@@ -9,7 +9,10 @@ const PORTAL_MODULE_IDS = {
   'aims-import': 'aims-import',
   users: 'users',
   academic: 'configuration',
+  'staff-assignments': 'configuration',
   permissions: 'permissions',
+  settings: 'settings',
+  audit: 'audit',
 }
 
 /**
@@ -22,7 +25,7 @@ export function useAdminPortal() {
     canManageApps,
     isSuperadmin,
   } = useRoles()
-  const { canConfigure, canImportAims } = usePermissions()
+  const { canConfigure, canImportAims, can, hasRole } = usePermissions()
   const modules = useModulesStore()
 
   const portalFallbacks = computed(() => ({
@@ -30,7 +33,10 @@ export function useAdminPortal() {
     'aims-import': canImportAims.value,
     users: canManageUsers.value,
     academic: canConfigure.value,
+    'staff-assignments': canConfigure.value,
     permissions: isSuperadmin.value,
+    settings: can('manage_academic_structure') || hasRole('superadmin', 'admin'),
+    audit: hasRole('superadmin', 'admin'),
   }))
 
   function linkVisible(linkId) {
@@ -76,6 +82,15 @@ export function useAdminPortal() {
       visible: linkVisible('academic'),
     },
     {
+      id: 'staff-assignments',
+      title: 'Staff assignments',
+      description: 'Assign teachers to sections and subjects for report and approval scoping.',
+      path: '/admin/staff-assignments',
+      accent: '#0d9488',
+      icon: '⊡',
+      visible: linkVisible('staff-assignments'),
+    },
+    {
       id: 'permissions',
       title: 'Permissions',
       description: 'Role defaults and per-user permission grants.',
@@ -83,6 +98,24 @@ export function useAdminPortal() {
       accent: '#d97706',
       icon: '⚿',
       visible: linkVisible('permissions'),
+    },
+    {
+      id: 'settings',
+      title: 'Settings',
+      description: 'School name, attendance and pass-mark defaults, and notification toggles.',
+      path: '/admin/settings',
+      accent: '#4f46e5',
+      icon: '⚙',
+      visible: linkVisible('settings'),
+    },
+    {
+      id: 'audit',
+      title: 'Audit log',
+      description: 'Who did what. Passwords and tokens are left out of new entries.',
+      path: '/admin/audit-log',
+      accent: '#64748b',
+      icon: '☰',
+      visible: linkVisible('audit'),
     },
   ])
 

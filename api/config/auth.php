@@ -116,4 +116,16 @@ return [
 
     'password_timeout' => 10800,
 
+    /*
+    |--------------------------------------------------------------------------
+    | Public self-registration
+    |--------------------------------------------------------------------------
+    |
+    | When false (default), POST /api/register returns 404. Admin user create
+    | via POST /api/users is unchanged.
+    |
+    */
+
+    'public_register' => (bool) env('AUTH_PUBLIC_REGISTER', false),
+
 ];

@@ -23,6 +23,20 @@
       </div>
       <p v-if="msg" class="ok">{{ msg }}</p>
     </div>
+    <div class="card">
+      <h2>Deposits</h2>
+      <p v-if="depositsLoading" class="muted">Loading…</p>
+      <p v-else-if="depositsErr" class="error">{{ depositsErr }}</p>
+      <p v-else-if="deposits.length === 0" class="muted">No deposits yet.</p>
+      <div v-for="d in deposits" :key="d.id" class="item">
+        <strong>{{ d.amount }}</strong>
+        <span class="muted"> · {{ d.fee_date }}</span>
+        <span class="muted"> · {{ childName(d.student) }}</span>
+        <p v-if="d.fee_voucher" class="muted small">
+          {{ d.fee_voucher.payment_status }} · due {{ d.fee_voucher.total_due }} · paid {{ d.fee_voucher.total_paid }}
+        </p>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -36,6 +50,11 @@ import { childName } from '../../composables/format'
 const parent = useParentStore()
 const child = computed(() => parent.selectedChild)
 const { items, loading, err, load } = useParentList('/efsc/fee-vouchers')
+const {
+  items: deposits,
+  loading: depositsLoading,
+  err: depositsErr,
+} = useParentList('/efsc/fee-deposits')
 const busyId = ref(null)
 const msg = ref('')
 

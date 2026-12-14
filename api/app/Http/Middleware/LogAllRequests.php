@@ -2,10 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AuditRedactor;
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class LogAllRequests
 {
@@ -46,9 +48,9 @@ class LogAllRequests
         // Let the request proceed (this triggers DB queries)
         $response = $next($request);
 
-        $input = $request->except(['password', 'token', 'file']);
+        $input = AuditRedactor::redact($request->all());
         foreach ($input as $key => $value) {
-            if ($value instanceof \Illuminate\Http\UploadedFile) {
+            if ($value instanceof UploadedFile) {
                 $input[$key] = [
                     'name' => $value->getClientOriginalName(),
                     'size' => $value->getSize(),
@@ -57,20 +59,53 @@ class LogAllRequests
             }
         }
 
+        $loggedQueries = [];
+        foreach ($queries as $query) {
+            $loggedQueries[] = [
+                'sql' => $query['sql'],
+                'bindings' => '[redacted]',
+                'time' => $query['time'],
+            ];
+        }
+
         activity('Frontend Request')
             ->causedBy(Auth::check() ? Auth::user() : null)
             ->withProperties([
                 'method' => $request->method(),
-                'url' => $request->fullUrl(),
+                'url' => $this->safeUrl($request),
                 'input' => $input,
                 'status' => $response->getStatusCode(),
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),
-                'query' => $queries,
-                // 'headers' => $request->headers->all(), // Uncomment if you want full headers (very detailed)
+                'query' => $loggedQueries,
             ])
             ->log('Request made');
 
         return $response;
+    }
+
+    private function safeUrl(Request $request): string
+    {
+        $parts = parse_url($request->fullUrl());
+        if ($parts === false) {
+            return $request->url();
+        }
+
+        $query = [];
+        if (! empty($parts['query'])) {
+            parse_str($parts['query'], $query);
+            $query = AuditRedactor::redact($query);
+        }
+
+        $url = ($parts['scheme'] ?? 'http').'://'.($parts['host'] ?? 'localhost');
+        if (! empty($parts['port'])) {
+            $url .= ':'.$parts['port'];
+        }
+        $url .= $parts['path'] ?? '';
+        if ($query !== []) {
+            $url .= '?'.http_build_query($query);
+        }
+
+        return $url;
     }
 }

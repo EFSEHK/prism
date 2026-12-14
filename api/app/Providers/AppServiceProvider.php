@@ -9,7 +9,10 @@ use App\Checks\DatabaseSizeCheck;
 use App\Checks\OptimizationCheck;
 use App\Checks\TableSizesCheck;
 use App\Http\Middleware\EnsureDeveloperOrSuperadmin;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Health\Facades\Health;
 use Spatie\Health\Checks\Checks\DatabaseCheck;
@@ -36,6 +39,24 @@ class AppServiceProvider extends ServiceProvider
             'dev.portal',
             EnsureDeveloperOrSuperadmin::class
         );
+
+        RateLimiter::for('login', function (Request $request) {
+            $id = strtolower(trim((string) $request->input('email', '')));
+
+            return [
+                Limit::perMinute(5)->by($id.'|'.$request->ip()),
+                Limit::perMinute(30)->by($request->ip()),
+            ];
+        });
+
+        RateLimiter::for('change-password', function (Request $request) {
+            $id = strtolower(trim((string) $request->input('email', '')));
+
+            return [
+                Limit::perMinute(5)->by($id.'|'.$request->ip()),
+                Limit::perMinute(20)->by($request->ip()),
+            ];
+        });
 
         Carbon::serializeUsing(function ($date) {
             return $date->copy()->timezone(config('app.timezone'))->format('Y-m-d H:i:s');

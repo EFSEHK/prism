@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    /*
+    | FCM HTTP v1. FCM_ENABLED=false keeps FcmNotificationSender on the log stub.
+    | FIREBASE_CREDENTIALS is a filesystem path to a Google service-account JSON.
+    | Do not commit that file.
+    */
+    'fcm' => [
+        'enabled' => env('FCM_ENABLED', false),
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

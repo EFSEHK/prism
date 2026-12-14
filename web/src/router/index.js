@@ -29,6 +29,10 @@ import AcademicConfigView from '../views/admin/AcademicConfigView.vue'
 import UsersAdminView from '../views/admin/UsersAdminView.vue'
 import AppsAdminView from '../views/admin/AppsAdminView.vue'
 import AimsImportView from '../views/admin/AimsImportView.vue'
+import StaffAssignmentsView from '../views/admin/StaffAssignmentsView.vue'
+import SettingsView from '../views/admin/SettingsView.vue'
+import AuditLogView from '../views/admin/AuditLogView.vue'
+import ReportsView from '../views/ReportsView.vue'
 import ParentHomeworkView from '../views/parent/ParentHomeworkView.vue'
 import ParentMarksView from '../views/parent/ParentMarksView.vue'
 import ParentAttendanceView from '../views/parent/ParentAttendanceView.vue'
@@ -51,7 +55,15 @@ const router = createRouter({
     { path: '/admin/permissions', component: PermissionsAdminView, meta: { auth: true, superadminOnly: true } },
     { path: '/admin/apps', component: AppsAdminView, meta: { auth: true, appsAccess: true } },
     { path: '/admin/academic', component: AcademicConfigView, meta: { auth: true, configAccess: true } },
+    { path: '/admin/staff-assignments', component: StaffAssignmentsView, meta: { auth: true, configAccess: true } },
     { path: '/admin/aims-import', component: AimsImportView, meta: { auth: true, aimsImportAccess: true } },
+    { path: '/admin/settings', component: SettingsView, meta: { auth: true, settingsAccess: true } },
+    { path: '/admin/audit-log', component: AuditLogView, meta: { auth: true, auditAccess: true } },
+    {
+      path: '/reports',
+      component: catalogView('reports', ReportsView, { title: 'Reports' }),
+      meta: { auth: true, staffOnly: true, reportsAccess: true },
+    },
     { path: '/approvals', component: ApprovalsView, meta: { auth: true, staffOnly: true } },
     {
       path: '/attendance',
@@ -133,6 +145,23 @@ router.beforeEach((to) => {
     const modules = useModulesStore()
     const { canImportAims } = usePermissions()
     if (!modules.canAccessModule('aims-import', canImportAims.value)) return '/home'
+  }
+  if (to.meta.settingsAccess) {
+    const modules = useModulesStore()
+    const { can, hasRole } = usePermissions()
+    const fallback = can('manage_academic_structure') || hasRole('superadmin', 'admin')
+    if (!modules.canAccessModule('settings', fallback)) return '/home'
+  }
+  if (to.meta.auditAccess) {
+    const modules = useModulesStore()
+    const { hasRole } = usePermissions()
+    if (!modules.canAccessModule('audit', hasRole('superadmin', 'admin'))) return '/home'
+  }
+  if (to.meta.reportsAccess) {
+    const modules = useModulesStore()
+    const { can } = usePermissions()
+    const fallback = can('view_attendance_reports') || can('view_marks_reports') || can('view_fee_accounting')
+    if (!modules.canAccessModule('reports', fallback)) return '/home'
   }
   if (to.meta.staffOnly && isLearner.value) return '/home'
   if (to.meta.parentOnly && !isParent.value) return '/home'

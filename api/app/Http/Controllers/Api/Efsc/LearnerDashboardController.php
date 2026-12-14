@@ -35,6 +35,7 @@ class LearnerDashboardController extends Controller
 
         $allChildren = Student::query()
             ->whereIn('id', $studentIds)
+            ->where('is_active', true)
             ->with(['studyGroup:id,name', 'section:id,name,school_class_id', 'section.schoolClass:id,name'])
             ->get(['id', 'first_name', 'last_name', 'study_group_id', 'section_id', 'admission_no']);
 

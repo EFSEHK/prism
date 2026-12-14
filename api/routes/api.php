@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Middleware\ApplyViewAsRole;
 use App\Http\Middleware\ApplyViewAsUser;
 use App\Http\Middleware\CheckInactivity;
+use App\Http\Middleware\EnsureUserEnabled;
 use App\Http\Middleware\LogAllRequests;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\ViewAsController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Api\Efsc\AssessmentController;
 use App\Http\Controllers\Api\Efsc\AttendanceController;
 use App\Http\Controllers\Api\Efsc\DashboardController;
 use App\Http\Controllers\Api\Efsc\DeviceTokenController;
+use App\Http\Controllers\Api\Efsc\FeeDepositController;
 use App\Http\Controllers\Api\Efsc\FeeVoucherController;
 use App\Http\Controllers\Api\Efsc\HomeworkController;
 use App\Http\Controllers\Api\Efsc\LearnerDashboardController;
@@ -25,9 +27,17 @@ use App\Http\Controllers\Api\Efsc\LeaveRequestController;
 use App\Http\Controllers\Api\Efsc\MarkSheetController;
 use App\Http\Controllers\Api\Efsc\ModuleAppsController;
 use App\Http\Controllers\Api\Efsc\ModuleCatalogController;
+use App\Http\Controllers\Api\Efsc\AuditLogController;
 use App\Http\Controllers\Api\Efsc\NotificationDispatchController;
+use App\Http\Controllers\Api\Efsc\ParentStudentLinkController;
+use App\Http\Controllers\Api\Efsc\ReportCardController;
+use App\Http\Controllers\Api\Efsc\NotificationFeatureController;
 use App\Http\Controllers\Api\Efsc\OnlineClassController;
+use App\Http\Controllers\Api\Efsc\ReportController;
+use App\Http\Controllers\Api\Efsc\SchoolSettingsController;
+use App\Http\Controllers\Api\Efsc\StaffAssignmentController;
 use App\Http\Controllers\Api\Efsc\StudentController;
+use App\Http\Controllers\Api\Efsc\StudentPromotionController;
 use App\Http\Controllers\Api\Efsc\TimetableController;
 use App\Http\Controllers\Api\Efsc\UserBroadcastController;
 use App\Http\Controllers\Api\Efsc\UserNotificationController;
@@ -36,10 +46,10 @@ use App\Http\Controllers\Api\MobileVersionController;
 Route::get('/mobile/version', [MobileVersionController::class, 'show']);
 
 Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
-Route::post('/change-password', [AuthController::class, 'changePassword']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:change-password');
 
-Route::middleware([LogAllRequests::class, 'auth:sanctum', CheckInactivity::class, ApplyViewAsUser::class, ApplyViewAsRole::class])->group(function () {
+Route::middleware([LogAllRequests::class, 'auth:sanctum', EnsureUserEnabled::class, CheckInactivity::class, ApplyViewAsUser::class, ApplyViewAsRole::class])->group(function () {
     Route::get('/view-as/roles', [ViewAsController::class, 'roles']);
     Route::get('/user', function (Request $request) {
         $user = $request->user()->load(['roles:id,name']);
@@ -53,6 +63,8 @@ Route::middleware([LogAllRequests::class, 'auth:sanctum', CheckInactivity::class
     Route::get('/users/{user}', [UserController::class, 'show']);
     Route::put('/users/{user}', [UserController::class, 'update']);
     Route::patch('/users/{user}', [UserController::class, 'update']);
+    Route::post('/users/{user}/disable', [UserController::class, 'disable']);
+    Route::post('/users/{user}/enable', [UserController::class, 'enable']);
     Route::put('/users/{user}/roles', [UserController::class, 'syncRoles']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
@@ -100,9 +112,33 @@ Route::middleware([LogAllRequests::class, 'auth:sanctum', CheckInactivity::class
         Route::put('academic/study-groups/{studyGroup}/subjects', [AcademicController::class, 'syncStudyGroupSubjects']);
         Route::get('academic/subjects', [AcademicController::class, 'subjectsIndex']);
         Route::post('academic/subjects', [AcademicController::class, 'storeSubject']);
+        Route::put('academic/subjects/{subject}', [AcademicController::class, 'updateSubject']);
+        Route::post('academic/subjects/{subject}/deactivate', [AcademicController::class, 'deactivateSubject']);
+        Route::post('academic/subjects/{subject}/reactivate', [AcademicController::class, 'reactivateSubject']);
+
+        Route::get('staff-assignments', [StaffAssignmentController::class, 'index']);
+        Route::post('staff-assignments', [StaffAssignmentController::class, 'store']);
+        Route::post('staff-assignments/bulk', [StaffAssignmentController::class, 'bulkStore']);
+        Route::get('staff-assignments/backfill-suggestions', [StaffAssignmentController::class, 'backfillSuggestions']);
+        Route::put('staff-assignments/{staffAssignment}', [StaffAssignmentController::class, 'update']);
+        Route::delete('staff-assignments/{staffAssignment}', [StaffAssignmentController::class, 'destroy']);
 
         Route::get('students', [StudentController::class, 'index']);
         Route::post('students', [StudentController::class, 'store']);
+        Route::post('students/{student}/parents', [ParentStudentLinkController::class, 'store']);
+        Route::delete('students/{student}/parents/{user}', [ParentStudentLinkController::class, 'destroy']);
+        Route::get('students/{student}/report-card', [ReportCardController::class, 'show']);
+        Route::put('students/{student}', [StudentController::class, 'update']);
+        Route::post('students/{student}/deactivate', [StudentController::class, 'deactivate']);
+        Route::post('students/{student}/reactivate', [StudentController::class, 'reactivate']);
+        // Year-end history is admin-only. Refresh the AIMS source before promotion day.
+        // students.section_id / study_group_id stay the mirror AIMS writes — do not do this in Aims import.
+        Route::get('promotions/options', [StudentPromotionController::class, 'options']);
+        Route::get('promotions/drift', [StudentPromotionController::class, 'drift']);
+        Route::post('promotions/preview', [StudentPromotionController::class, 'preview']);
+        Route::post('promotions/rollback', [StudentPromotionController::class, 'rollback']);
+        Route::post('promotions', [StudentPromotionController::class, 'promote']);
+        Route::post('students/{student}/transfer', [StudentPromotionController::class, 'transfer']);
 
         Route::get('attendance/batches', [AttendanceController::class, 'index']);
         Route::post('attendance/batches', [AttendanceController::class, 'store']);
@@ -132,8 +168,12 @@ Route::middleware([LogAllRequests::class, 'auth:sanctum', CheckInactivity::class
 
         Route::get('timetable/slots', [TimetableController::class, 'slotsIndex']);
         Route::post('timetable/slots', [TimetableController::class, 'slotsStore']);
+        Route::put('timetable/slots/{timetableSlot}', [TimetableController::class, 'slotsUpdate']);
+        Route::delete('timetable/slots/{timetableSlot}', [TimetableController::class, 'slotsDestroy']);
         Route::get('timetable/datesheet', [TimetableController::class, 'datesheetIndex']);
         Route::post('timetable/datesheet', [TimetableController::class, 'datesheetStore']);
+        Route::put('timetable/datesheet/{datesheetEntry}', [TimetableController::class, 'datesheetUpdate']);
+        Route::delete('timetable/datesheet/{datesheetEntry}', [TimetableController::class, 'datesheetDestroy']);
 
         Route::get('homework', [HomeworkController::class, 'index']);
         Route::post('homework', [HomeworkController::class, 'store']);
@@ -148,6 +188,18 @@ Route::middleware([LogAllRequests::class, 'auth:sanctum', CheckInactivity::class
         Route::get('fee-vouchers', [FeeVoucherController::class, 'index']);
         Route::post('fee-vouchers', [FeeVoucherController::class, 'store']);
         Route::patch('fee-vouchers/{feeVoucher}/status', [FeeVoucherController::class, 'updateStatus']);
+        Route::get('fee-deposits', [FeeDepositController::class, 'index']);
+
+        Route::get('audit-log', [AuditLogController::class, 'index']);
+
+        Route::get('reports/attendance-below-threshold', [ReportController::class, 'attendanceBelowThreshold']);
+        Route::get('reports/class-result', [ReportController::class, 'classResult']);
+        Route::get('reports/fee-defaulters', [ReportController::class, 'feeDefaulters']);
+
+        Route::get('school-settings', [SchoolSettingsController::class, 'show']);
+        Route::put('school-settings', [SchoolSettingsController::class, 'update']);
+        Route::get('notification-features', [NotificationFeatureController::class, 'index']);
+        Route::patch('notification-features/{notificationFeature}', [NotificationFeatureController::class, 'update']);
 
         Route::get('broadcasts', [UserBroadcastController::class, 'index']);
         Route::get('broadcasts/pending', [UserBroadcastController::class, 'pending']);

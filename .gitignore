@@ -47,3 +47,5 @@
 /mobile/.env
 /mobile/.expo
 /mobile/dist
+/mobile/google-services.json
+/mobile/GoogleService-Info.plist

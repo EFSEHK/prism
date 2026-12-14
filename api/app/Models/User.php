@@ -40,6 +40,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'disabled_at',
     ];
 
     /**
@@ -62,7 +63,14 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'disabled_at' => 'datetime',
         ];
+    }
+
+    public function revokeSessionsAndDevices(): void
+    {
+        $this->tokens()->delete();
+        $this->deviceTokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
     }
 
     public function children(): BelongsToMany

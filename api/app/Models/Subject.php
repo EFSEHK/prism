@@ -10,7 +10,14 @@ class Subject extends Model
 {
     use SoftDeletes;
 
-    protected $fillable = ['name', 'code'];
+    protected $fillable = ['name', 'code', 'is_active'];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+        ];
+    }
 
     public function studyGroups(): BelongsToMany
     {

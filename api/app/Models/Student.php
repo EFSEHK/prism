@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Student extends Model
@@ -25,10 +26,12 @@ class Student extends Model
         'study_group_id',
         'section_id',
         'user_id',
+        'is_active',
     ];
 
     protected $casts = [
         'father_is_guardian' => 'boolean',
+        'is_active' => 'boolean',
     ];
 
     public function studyGroup(): BelongsTo
@@ -39,6 +42,11 @@ class Student extends Model
     public function section(): BelongsTo
     {
         return $this->belongsTo(Section::class);
+    }
+
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class);
     }
 
     public function user(): BelongsTo

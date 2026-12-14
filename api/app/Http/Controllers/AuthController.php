@@ -8,6 +8,7 @@ use App\Support\LoginIdentifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Log;
 
@@ -15,6 +16,8 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
+        abort_unless(config('auth.public_register', false), 404);
+
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
@@ -57,6 +60,17 @@ class AuthController extends Controller
             }
 
             $passwordOk = $user && Hash::check($password, $user->password);
+
+            if ($user && $passwordOk && $user->disabled_at !== null) {
+                return response()->json(['message' => 'Account disabled.'], 401);
+            }
+
+            if ($user && $passwordOk && Schema::hasColumn('students', 'is_active')) {
+                $profile = $user->studentProfile;
+                if ($profile && $profile->is_active === false) {
+                    return response()->json(['message' => 'Student account inactive.'], 401);
+                }
+            }
 
             if (! $user || ! $passwordOk) {
                 $this->logLoginFailure($request, $rawIdentifier, $email, $user !== null, $passwordOk);

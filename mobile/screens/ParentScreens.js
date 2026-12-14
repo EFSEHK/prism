@@ -667,14 +667,19 @@ export function FeedScreen() {
 
 export function FeesScreen() {
   const [items, setItems] = useState([])
+  const [deposits, setDeposits] = useState([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
   const load = async () => {
     try {
-      const { data } = await apiClient.get('/efsc/fee-vouchers')
-      setItems(paginatedItems(data))
+      const [voucherRes, depositRes] = await Promise.all([
+        apiClient.get('/efsc/fee-vouchers'),
+        apiClient.get('/efsc/fee-deposits'),
+      ])
+      setItems(paginatedItems(voucherRes.data))
+      setDeposits(paginatedItems(depositRes.data))
     } catch (e) {
       setErr(formatError(e))
     } finally {
@@ -714,6 +719,19 @@ export function FeesScreen() {
       {items.some((v) => v.submission_status === 'pending') ? (
         <EmptyNote text="Tap a pending voucher to mark it as submitted." />
       ) : null}
+      <Section title="Deposits">
+        {deposits.length === 0 ? <EmptyNote text="No deposits yet." /> : null}
+        {deposits.map((d) => (
+          <Card
+            key={d.id}
+            title={`${d.amount} · ${formatDate(d.fee_date)}`}
+            meta={childName(d.student)}
+            sub={d.fee_voucher
+              ? `${d.fee_voucher.payment_status} · due ${d.fee_voucher.total_due} · paid ${d.fee_voucher.total_paid}`
+              : 'No linked voucher'}
+          />
+        ))}
+      </Section>
     </ScreenWrap>
   )
 }

@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('efsc:online-class-reminders')->everyFifteenMinutes();
+Schedule::command('activitylog:clean')->daily();

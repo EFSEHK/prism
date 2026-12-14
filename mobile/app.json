@@ -37,6 +37,7 @@
     },
     "plugins": [
       "expo-asset",
+      "expo-notifications",
       [
         "expo-build-properties",
         {
@@ -55,7 +56,8 @@
       ]
     ],
     "extra": {
-      "apiUrl": "https://sap-api.innovisiq.com/api"
+      "apiUrl": "https://sap-api.innovisiq.com/api",
+      "googleServicesFile": "Placeholder path only: ./google-services.json — copy the Firebase Android file there locally, then set android.googleServicesFile to that path. Do not commit secrets."
     }
   }
 }

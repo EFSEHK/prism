@@ -7,13 +7,14 @@ use App\Models\MarkEntry;
 use App\Models\MarkSheet;
 use App\Models\Student;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Reports\ReportScope;
 use App\Support\NotificationFeatureKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class MarkSheetController extends Controller
 {
-    public function store(Request $request)
+    public function store(Request $request, ReportScope $scope)
     {
         abort_unless($request->user()->can('enter_marks'), 403);
 
@@ -22,6 +23,8 @@ class MarkSheetController extends Controller
             'study_group_id' => 'required|exists:study_groups,id',
             'subject_id' => 'required|exists:subjects,id',
         ]);
+
+        $scope->assertStudyGroupAccess($request->user(), (int) $data['study_group_id']);
 
         $sheet = MarkSheet::firstOrCreate(
             [
@@ -38,7 +41,7 @@ class MarkSheetController extends Controller
         return response()->json($sheet->load(['assessment', 'subject', 'studyGroup']), 201);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, ReportScope $scope)
     {
         abort_unless(
             $request->user()->can('enter_marks') || $request->user()->can('view_marks_reports') || $request->user()->can('view_own_marks'),
@@ -53,6 +56,7 @@ class MarkSheetController extends Controller
         }
 
         if ($request->filled('study_group_id')) {
+            $scope->assertStudyGroupAccess($request->user(), (int) $request->query('study_group_id'));
             $q->where('study_group_id', $request->query('study_group_id'));
         }
 
@@ -63,7 +67,7 @@ class MarkSheetController extends Controller
         return response()->json($q->orderByDesc('updated_at')->paginate(min((int) $request->query('per_page', 20), 50)));
     }
 
-    public function show(Request $request, MarkSheet $markSheet)
+    public function show(Request $request, MarkSheet $markSheet, ReportScope $scope)
     {
         abort_unless(
             $request->user()->can('enter_marks') || $request->user()->can('view_marks_reports') || $request->user()->can('view_own_marks'),
@@ -76,6 +80,8 @@ class MarkSheetController extends Controller
                 $this->learnerStudyGroupIds($request)->contains($markSheet->study_group_id),
                 403
             );
+        } else {
+            $scope->assertStudyGroupAccess($request->user(), (int) $markSheet->study_group_id);
         }
 
         $markSheet->load(['entries.student:id,first_name,last_name', 'assessment', 'subject', 'studyGroup']);
@@ -83,9 +89,10 @@ class MarkSheetController extends Controller
         return response()->json($markSheet);
     }
 
-    public function upsertEntries(Request $request, MarkSheet $markSheet)
+    public function upsertEntries(Request $request, MarkSheet $markSheet, ReportScope $scope)
     {
         abort_unless($request->user()->can('enter_marks'), 403);
+        $scope->assertStudyGroupAccess($request->user(), (int) $markSheet->study_group_id);
 
         $data = $request->validate([
             'entries' => 'required|array|min:1',
@@ -151,7 +158,7 @@ class MarkSheetController extends Controller
             'MarkSheet',
             $markSheet->id,
             'study_group',
-            ['student_ids' => Student::where('study_group_id', $markSheet->study_group_id)->pluck('id')->all()],
+            ['student_ids' => Student::where('study_group_id', $markSheet->study_group_id)->where('is_active', true)->pluck('id')->all()],
             [
                 'title' => 'Assessment results published',
                 'body' => 'Marks for an assessment are now available.',
@@ -173,7 +180,7 @@ class MarkSheetController extends Controller
             'MarkSheet',
             $markSheet->id,
             'study_group',
-            ['student_ids' => Student::where('study_group_id', $markSheet->study_group_id)->pluck('id')->all()],
+            ['student_ids' => Student::where('study_group_id', $markSheet->study_group_id)->where('is_active', true)->pluck('id')->all()],
             [
                 'title' => 'Marks published',
                 'body' => 'New marks are available for review.',

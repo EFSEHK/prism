@@ -2,7 +2,7 @@
   <div>
     <AdminBackNav />
     <h1>Academic configuration</h1>
-    <p class="muted">Set up school structure, subjects, and student enrollment.</p>
+    <p class="muted">Set up school structure, subjects, student enrollment, and year-end promotion.</p>
 
     <div class="tabs">
       <button v-for="t in visibleTabs" :key="t.id" type="button" :class="{ active: tab === t.id }" @click="tab = t.id">
@@ -362,6 +362,7 @@
               <th>Study group</th>
               <th class="col-code">Admission no.</th>
               <th class="col-code">Roll no.</th>
+              <th>Parents</th>
             </tr>
           </thead>
           <tbody>
@@ -372,6 +373,18 @@
               <td>{{ studentGroupName(st) }}</td>
               <td class="col-code">{{ st.admission_no || '—' }}</td>
               <td class="col-code">{{ st.roll_no || '—' }}</td>
+              <td class="parent-cell">
+                <ul v-if="st.parents?.length" class="parent-links">
+                  <li v-for="parent in st.parents" :key="parent.id">
+                    {{ parent.name }}
+                    <button type="button" class="linkish" @click="detachParent(st, parent)">Detach</button>
+                  </li>
+                </ul>
+                <form class="parent-attach" @submit.prevent="attachParent(st)">
+                  <input v-model="parentUserIds[st.id]" inputmode="numeric" placeholder="Parent user id" />
+                  <button type="submit" class="secondary">Attach</button>
+                </form>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -476,6 +489,10 @@
         </div>
       </div>
     </div>
+
+    <div v-if="tab === 'promotion'">
+      <PromotionPanel />
+    </div>
   </div>
 </template>
 
@@ -485,6 +502,7 @@ import api from '../../api/client'
 import { usePermissions } from '../../composables/usePermissions'
 import SearchableSelect from '../../components/SearchableSelect.vue'
 import AdminBackNav from '../../components/AdminBackNav.vue'
+import PromotionPanel from './PromotionPanel.vue'
 import {
   formatClassLabel,
   formatSectionLabel,
@@ -504,7 +522,7 @@ const visibleTabs = computed(() => {
     tabs.push({ id: 'structure', label: 'Structure' }, { id: 'subjects', label: 'Subjects' }, { id: 'assign', label: 'Assign subjects' })
   }
   if (canManageRoster.value) {
-    tabs.push({ id: 'enroll', label: 'Enroll students' })
+    tabs.push({ id: 'enroll', label: 'Enroll students' }, { id: 'promotion', label: 'Year-end' })
   }
   return tabs
 })
@@ -532,6 +550,7 @@ const sections = ref([])
 const allStudyGroups = ref([])
 const subjects = ref([])
 const students = ref([])
+const parentUserIds = reactive({})
 
 const structure = reactive({
   yearId: '',
@@ -1228,6 +1247,39 @@ async function onEnrollFilterSectionChange() {
 async function onEnrollFilterGroupChange() {
   enrollSearchQuery.value = ''
   await loadStudents()
+}
+
+async function attachParent(student) {
+  const parentUserId = String(parentUserIds[student.id] || '').trim()
+  if (!parentUserId) return
+  saving.value = true
+  err.value = ''
+  try {
+    const { data } = await api.post(`/efsc/students/${student.id}/parents`, {
+      parent_user_id: Number(parentUserId),
+    })
+    student.parents = data?.parents || []
+    parentUserIds[student.id] = ''
+    msg.value = 'Parent attached'
+  } catch (e) {
+    flashErr(e, 'Could not attach parent')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function detachParent(student, parent) {
+  saving.value = true
+  err.value = ''
+  try {
+    const { data } = await api.delete(`/efsc/students/${student.id}/parents/${parent.id}`)
+    student.parents = data?.parents || []
+    msg.value = 'Parent detached'
+  } catch (e) {
+    flashErr(e, 'Could not detach parent')
+  } finally {
+    saving.value = false
+  }
 }
 
 async function loadStudents() {

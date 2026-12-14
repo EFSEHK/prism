@@ -16,6 +16,7 @@ import { childName, formatError } from './utils/format'
 import { ui } from './components/ui'
 import AppUpdateManager from './components/AppUpdateManager'
 import { loadSession, saveSession, clearSession } from './services/session'
+import { registerDevicePushToken, revokeDevicePushToken } from './pushNotifications'
 import { learnerFeatures, staffFeaturesFor, isCatalogComingSoon, isCatalogLive, moduleStatus } from './features'
 import { useHardwareBack } from './hooks/useHardwareBack'
 
@@ -54,6 +55,16 @@ export default function App() {
   const [impersonateUser, setImpersonateUser] = useState(null)
   const [modules, setModules] = useState([])
   const navStackRef = useRef(['home'])
+  const devicePushTokenRef = useRef('')
+
+  async function syncDevicePushToken() {
+    try {
+      const pushToken = await registerDevicePushToken()
+      if (pushToken) devicePushTokenRef.current = pushToken
+    } catch {
+      /* Push registration is optional until a device build has Firebase configured. */
+    }
+  }
 
   function syncNavStack(next) {
     navStackRef.current = next
@@ -108,6 +119,7 @@ export default function App() {
             }
           }
           await refreshModulesSafe()
+          await syncDevicePushToken()
           if (roles.includes('parent') || roles.includes('student')) {
             await enterLearnerContext(roles)
           } else {
@@ -364,6 +376,7 @@ export default function App() {
       setToken(data.access_token)
       setUser(data.user ?? null)
       await saveSession(data.access_token, data.user ?? null)
+      await syncDevicePushToken()
       setViewAsRoleState('')
       setViewAsRole('')
       setViewAsUser(null)
@@ -400,6 +413,12 @@ export default function App() {
   }
 
   async function logout() {
+    try {
+      await revokeDevicePushToken(devicePushTokenRef.current)
+    } catch {
+      /* ignore */
+    }
+    devicePushTokenRef.current = ''
     try {
       await apiClient.post('/logout')
     } catch {

@@ -602,6 +602,57 @@ class ModuleCatalogService
                 'locked_roles' => [],
             ],
             [
+                'id' => 'reports',
+                'label' => 'Reports',
+                'platforms' => ['web'],
+                'route_web' => '/reports',
+                'route_mobile' => null,
+                'coming_soon' => false,
+                'visible_roles' => [
+                    'superadmin',
+                    'admin',
+                    'developer',
+                    'principal',
+                    'vice_principal',
+                    'section_head',
+                    'class_incharge',
+                    'teacher',
+                    'accountant',
+                    'computer_operator',
+                ],
+                'locked_roles' => ['superadmin'],
+                'gate' => function (User $user, array $roles, array $allowed): bool {
+                    return $user->can('view_attendance_reports')
+                        || $user->can('view_marks_reports')
+                        || $user->can('view_fee_accounting');
+                },
+            ],
+            [
+                'id' => 'settings',
+                'label' => 'Settings',
+                'platforms' => ['web'],
+                'route_web' => '/admin/settings',
+                'route_mobile' => null,
+                'coming_soon' => false,
+                'visible_roles' => ['superadmin', 'admin', 'developer', 'computer_operator'],
+                'locked_roles' => ['superadmin'],
+                'gate' => function (User $user, array $roles, array $allowed): bool {
+                    return $user->can('manage_academic_structure')
+                        || $this->hasAnyRole($roles, ['superadmin', 'admin']);
+                },
+            ],
+            [
+                'id' => 'audit',
+                'label' => 'Audit log',
+                'platforms' => ['web'],
+                'route_web' => '/admin/audit-log',
+                'route_mobile' => null,
+                'coming_soon' => false,
+                'visible_roles' => ['superadmin', 'admin'],
+                'locked_roles' => ['superadmin', 'admin'],
+                'editable' => false,
+            ],
+            [
                 'id' => 'notifications',
                 'label' => 'Notifications',
                 'platforms' => ['web', 'mobile'],

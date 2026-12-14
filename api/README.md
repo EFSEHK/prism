@@ -84,6 +84,15 @@ After `php artisan migrate --seed`, JSON APIs are under **`/api/prism/*`** (Bear
 
 **cPanel / MySQL `max_user_connections`:** keep **one** `queue:work` process on small plans; avoid N+1 (use eager loads); use list pagination defaults on Prism routes.
 
+### Flags, throttles, queue, cron, backups
+
+- **FCM:** `FCM_ENABLED=false` (default) keeps `FcmNotificationSender` on the log stub and does not call Google. Set `FCM_ENABLED=true`, `FIREBASE_PROJECT_ID`, and `FIREBASE_CREDENTIALS` (path to a Google service-account JSON — do not commit that file) to send FCM HTTP v1. Mobile posts a native device token (`getDevicePushTokenAsync`, not the Expo push token) to `POST /api/efsc/device-tokens` after login and `DELETE`s it on logout.
+- **Throttles:** `POST /api/login` uses the `login` limiter (5/minute per identifier+IP, and 30/minute per IP). `POST /api/change-password` uses `change-password` (5/minute per identifier+IP, and 20/minute per IP). Other `/api` routes use the `api` limiter (60/minute per user or IP).
+- **Staff scope:** `STAFF_SCOPE_ENFORCE=false` (default) logs would-be denials from `ReportScope` and does not change access. Set it to `true` after staff assignments are backfilled.
+- **Queue:** `QUEUE_CONNECTION=database`. Run one supervised `php artisan queue:work`. Check `failed_jobs`.
+- **Scheduler:** cron `* * * * * php artisan schedule:run`. That runs `efsc:online-class-reminders` every 15 minutes and `activitylog:clean` daily (365-day retention).
+- **Backups:** encrypted off-site dumps (gpg `mysqldump`, or `spatie/laravel-backup` with encryption). Do not leave plaintext dumps on the app host. Restore-drill about quarterly. See `docs/decisions/2026-12-14-deactivation-and-scoping.md`.
+
 ---
 
 ## Why LASK?

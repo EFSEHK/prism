@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Api\Efsc;
 use App\Http\Controllers\Controller;
 use App\Models\HomeworkPost;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Reports\ReportScope;
 use App\Support\NotificationFeatureKeys;
 use Illuminate\Http\Request;
 
 class HomeworkController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ReportScope $scope)
     {
         $user = $request->user();
         $isLearner = $user->hasAnyRole(['parent', 'student']);
@@ -52,7 +53,12 @@ class HomeworkController extends Controller
             });
         } else {
             if ($request->filled('study_group_id')) {
+                $scope->assertStudyGroupAccess($user, (int) $request->query('study_group_id'));
                 $q->where('study_group_id', $request->query('study_group_id'));
+            }
+            if ($request->filled('section_id')) {
+                $scope->assertSectionAccess($user, (int) $request->query('section_id'));
+                $q->where('section_id', $request->query('section_id'));
             }
             if ($request->filled('status')) {
                 $q->where('status', $request->query('status'));
@@ -64,7 +70,7 @@ class HomeworkController extends Controller
         );
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ReportScope $scope)
     {
         abort_unless($request->user()->can('post_homework'), 403);
 
@@ -78,6 +84,13 @@ class HomeworkController extends Controller
         ]);
 
         abort_unless($data['study_group_id'] || $data['section_id'], 422, 'study_group_id or section_id required.');
+
+        if (! empty($data['section_id'])) {
+            $scope->assertSectionAccess($request->user(), (int) $data['section_id']);
+        }
+        if (! empty($data['study_group_id'])) {
+            $scope->assertStudyGroupAccess($request->user(), (int) $data['study_group_id']);
+        }
 
         $post = HomeworkPost::create([
             ...$data,

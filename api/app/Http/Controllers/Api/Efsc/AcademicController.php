@@ -83,7 +83,12 @@ class AcademicController extends Controller
     {
         abort_unless($this->canReadAcademic($request), 403);
 
-        return response()->json(Subject::query()->orderBy('name')->get());
+        $q = Subject::query()->orderBy('name');
+        if (! $request->boolean('include_inactive')) {
+            $q->where('is_active', true);
+        }
+
+        return response()->json($q->get());
     }
 
     public function storeYear(Request $request)
@@ -245,6 +250,34 @@ class AcademicController extends Controller
         ]);
 
         return response()->json(Subject::create($data), 201);
+    }
+
+    public function updateSubject(Request $request, Subject $subject)
+    {
+        abort_unless($request->user()->can('manage_academic_structure'), 403);
+        $data = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'code' => 'nullable|string|max:32',
+        ]);
+        $subject->update($data);
+
+        return response()->json($subject);
+    }
+
+    public function deactivateSubject(Request $request, Subject $subject)
+    {
+        abort_unless($request->user()->can('manage_academic_structure'), 403);
+        $subject->update(['is_active' => false]);
+
+        return response()->json($subject);
+    }
+
+    public function reactivateSubject(Request $request, Subject $subject)
+    {
+        abort_unless($request->user()->can('manage_academic_structure'), 403);
+        $subject->update(['is_active' => true]);
+
+        return response()->json($subject);
     }
 
     public function syncStudyGroupSubjects(Request $request, StudyGroup $studyGroup)

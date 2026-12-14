@@ -43,6 +43,9 @@ class ModuleCatalogServiceTest extends TestCase
             'timetable',
             'online',
             'fees',
+            'reports',
+            'settings',
+            'audit',
             'notifications',
             'leave',
         ], $ids);
@@ -76,6 +79,8 @@ class ModuleCatalogServiceTest extends TestCase
         $this->assertNotContains('apps', $ids);
         $this->assertNotContains('fees', $ids);
         $this->assertNotContains('leave', $ids);
+        $this->assertNotContains('reports', $ids);
+        $this->assertNotContains('settings', $ids);
     }
 
     public function test_parent_receives_learner_modules_only(): void
@@ -109,6 +114,9 @@ class ModuleCatalogServiceTest extends TestCase
             $this->assertTrue($module['enabled']);
         }
         $this->assertNotContains('apps', collect($mobile)->pluck('id')->all());
+        $this->assertNotContains('reports', collect($mobile)->pluck('id')->all());
+        $this->assertNotContains('settings', collect($mobile)->pluck('id')->all());
+        $this->assertNotContains('audit', collect($mobile)->pluck('id')->all());
     }
 
     public function test_feature_modules_are_live_by_default(): void
@@ -119,7 +127,7 @@ class ModuleCatalogServiceTest extends TestCase
 
         foreach ([
             'dashboard', 'users', 'configuration', 'permissions', 'apps', 'aims-import', 'approvals',
-            'attendance', 'marks', 'homework', 'timetable', 'online', 'fees', 'notifications', 'leave',
+            'attendance', 'marks', 'homework', 'timetable', 'online', 'fees', 'reports', 'settings', 'audit', 'notifications', 'leave',
         ] as $id) {
             $this->assertFalse($byId->get($id)['coming_soon'], $id);
             $this->assertSame('live', $byId->get($id)['status'], $id);
@@ -225,6 +233,9 @@ class ModuleCatalogServiceTest extends TestCase
             'manage_student_roster',
             'mark_attendance',
             'view_dashboard',
+            'view_attendance_reports',
+            'view_marks_reports',
+            'view_fee_accounting',
             'import_aims_data',
         ] as $name) {
             Permission::findOrCreate($name, 'web');

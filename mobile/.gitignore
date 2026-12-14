@@ -8,3 +8,5 @@ credentials/
 *.jks
 keystore.properties
 .env
+google-services.json
+GoogleService-Info.plist

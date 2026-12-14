@@ -39,6 +39,19 @@
       </div>
       <p v-if="!items.length" class="muted">No vouchers yet.</p>
     </div>
+    <div class="card">
+      <h2>Deposits</h2>
+      <p class="muted">Read-only payment history. Amounts come from imported deposits.</p>
+      <div v-for="d in deposits" :key="d.id" class="item">
+        <strong>{{ d.amount }}</strong>
+        <span>{{ d.fee_date }}</span>
+        <span>{{ d.student?.first_name }} {{ d.student?.last_name }}</span>
+        <span v-if="d.fee_voucher" class="muted">
+          {{ d.fee_voucher.payment_status }} · due {{ d.fee_voucher.total_due }} · paid {{ d.fee_voucher.total_paid }}
+        </span>
+      </div>
+      <p v-if="!deposits.length" class="muted">No deposits yet.</p>
+    </div>
   </div>
 </template>
 
@@ -50,6 +63,7 @@ import { paginated } from '../composables/format'
 const form = reactive({ title: 'Term fee' })
 const file = ref(null)
 const items = ref([])
+const deposits = ref([])
 const statusPick = reactive({})
 const msg = ref('')
 const err = ref('')
@@ -99,8 +113,12 @@ function resolveStudent() {
 }
 
 async function load() {
-  const { data } = await api.get('/efsc/fee-vouchers')
-  items.value = paginated(data)
+  const [voucherRes, depositRes] = await Promise.all([
+    api.get('/efsc/fee-vouchers'),
+    api.get('/efsc/fee-deposits'),
+  ])
+  items.value = paginated(voucherRes.data)
+  deposits.value = paginated(depositRes.data)
   for (const v of items.value) statusPick[v.id] = v.submission_status
 }
 

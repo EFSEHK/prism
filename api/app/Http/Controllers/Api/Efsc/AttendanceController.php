@@ -8,18 +8,23 @@ use App\Models\AttendanceRecord;
 use App\Models\Section;
 use App\Models\Student;
 use App\Services\Notifications\NotificationDispatchService;
+use App\Services\Reports\ReportScope;
 use App\Support\NotificationFeatureKeys;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AttendanceController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, ReportScope $scope)
     {
         abort_unless(
             $request->user()->can('mark_attendance') || $request->user()->can('view_attendance_reports') || $request->user()->can('verify_attendance'),
             403
         );
+
+        if ($request->filled('section_id')) {
+            $scope->assertSectionAccess($request->user(), (int) $request->query('section_id'));
+        }
 
         $q = AttendanceBatch::query()
             ->with([
@@ -51,7 +56,7 @@ class AttendanceController extends Controller
         return response()->json($q->orderByDesc('date')->paginate(min((int) $request->query('per_page', 50), 100)));
     }
 
-    public function store(Request $request)
+    public function store(Request $request, ReportScope $scope)
     {
         abort_unless($request->user()->can('mark_attendance'), 403);
 
@@ -63,6 +68,7 @@ class AttendanceController extends Controller
             'records.*.status' => 'required|in:present,absent,leave',
         ]);
 
+        $scope->assertSectionAccess($request->user(), (int) $data['section_id']);
         $this->assertStudentsInSection((int) $data['section_id'], collect($data['records'])->pluck('student_id')->all());
 
         $existing = AttendanceBatch::query()
@@ -206,7 +212,7 @@ class AttendanceController extends Controller
         return response()->json($attendanceBatch);
     }
 
-    public function summary(Request $request)
+    public function summary(Request $request, ReportScope $scope)
     {
         abort_unless(
             $request->user()->can('view_attendance_reports') || $request->user()->can('mark_attendance') || $request->user()->can('verify_attendance'),
@@ -222,12 +228,20 @@ class AttendanceController extends Controller
         ]);
 
         if (! empty($filters['section_id'])) {
+            $scope->assertSectionAccess($request->user(), (int) $filters['section_id']);
+
             return response()->json($this->summaryByStudents($filters));
         }
 
         if (empty($filters['area_id']) && empty($filters['school_class_id'])) {
             abort(422, 'Select an area or class for a cumulative summary, or select a section for per-student totals.');
         }
+
+        $scope->assertAreaOrClassAccess(
+            $request->user(),
+            isset($filters['area_id']) ? (int) $filters['area_id'] : null,
+            isset($filters['school_class_id']) ? (int) $filters['school_class_id'] : null,
+        );
 
         return response()->json($this->summaryCumulative($filters));
     }
@@ -237,6 +251,7 @@ class AttendanceController extends Controller
         $students = Student::query()
             ->with(['section:id,name,school_class_id', 'section.schoolClass:id,name,area_id', 'section.schoolClass.area:id,name'])
             ->where('section_id', $filters['section_id'])
+            ->where('is_active', true)
             ->orderBy('first_name')
             ->get(['id', 'first_name', 'last_name', 'roll_no', 'section_id']);
 
@@ -396,7 +411,7 @@ class AttendanceController extends Controller
         }
     }
 
-    public function reportMonthly(Request $request)
+    public function reportMonthly(Request $request, ReportScope $scope)
     {
         abort_unless($request->user()->can('view_attendance_reports') || $request->user()->can('view_own_attendance'), 403);
 
@@ -405,7 +420,7 @@ class AttendanceController extends Controller
             'month' => 'required|date_format:Y-m',
         ]);
 
-        $this->assertCanViewStudentAttendance($request, (int) $data['student_id']);
+        $this->assertCanViewStudentAttendance($request, (int) $data['student_id'], $scope);
 
         $start = \Carbon\Carbon::createFromFormat('Y-m', $data['month'])->startOfMonth();
         $end = (clone $start)->endOfMonth();
@@ -422,7 +437,7 @@ class AttendanceController extends Controller
         return response()->json(['student_id' => (int) $data['student_id'], 'month' => $data['month'], 'days' => $rows]);
     }
 
-    public function reportWeekly(Request $request)
+    public function reportWeekly(Request $request, ReportScope $scope)
     {
         abort_unless($request->user()->can('view_attendance_reports') || $request->user()->can('view_own_attendance'), 403);
 
@@ -431,7 +446,7 @@ class AttendanceController extends Controller
             'week_start' => 'required|date',
         ]);
 
-        $this->assertCanViewStudentAttendance($request, (int) $data['student_id']);
+        $this->assertCanViewStudentAttendance($request, (int) $data['student_id'], $scope);
 
         $start = \Carbon\Carbon::parse($data['week_start'])->startOfDay();
         $end = (clone $start)->addDays(6)->endOfDay();
@@ -465,19 +480,15 @@ class AttendanceController extends Controller
     {
         $validCount = Student::query()
             ->where('section_id', $sectionId)
+            ->where('is_active', true)
             ->whereIn('id', $studentIds)
             ->count();
 
         abort_unless($validCount === count(array_unique($studentIds)), 422, 'One or more students are not in the selected section.');
     }
 
-    private function assertCanViewStudentAttendance(Request $request, int $studentId): void
+    private function assertCanViewStudentAttendance(Request $request, int $studentId, ReportScope $scope): void
     {
-        $user = $request->user();
-        if ($user->hasRole('parent')) {
-            abort_unless($user->children()->where('students.id', $studentId)->exists(), 403);
-        } elseif ($user->hasRole('student')) {
-            abort_unless($user->studentProfile?->id === $studentId, 403);
-        }
+        $scope->assertStudentAccess($request->user(), $studentId);
     }
 }

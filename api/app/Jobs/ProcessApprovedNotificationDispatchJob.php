@@ -108,7 +108,7 @@ class ProcessApprovedNotificationDispatchJob implements ShouldQueue
         }
 
         if ($dispatch->scope_type === 'study_group' && $dispatch->study_group_id) {
-            $sids = Student::query()->where('study_group_id', $dispatch->study_group_id)->pluck('id');
+            $sids = Student::query()->where('is_active', true)->where('study_group_id', $dispatch->study_group_id)->pluck('id');
             if ($sids->isEmpty()) {
                 return [];
             }
@@ -123,6 +123,7 @@ class ProcessApprovedNotificationDispatchJob implements ShouldQueue
 
         if ($dispatch->scope_type === 'class' && $dispatch->school_class_id) {
             $sids = Student::query()
+                ->where('is_active', true)
                 ->whereHas('section', fn ($sq) => $sq->where('school_class_id', $dispatch->school_class_id))
                 ->pluck('id');
             if ($sids->isEmpty()) {

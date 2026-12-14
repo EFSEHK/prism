@@ -32,4 +32,6 @@ The app calls your LAN IP with `Host: prism.test` so Laragon’s vhost matches. 
 
 ## FCM
 
-Wire Firebase / Expo push later; the API records device tokens at `POST /api/prism/device-tokens` and logs FCM sends until a real FCM HTTP v1 client is configured.
+After login the app calls `getDevicePushTokenAsync` (native FCM/APNs token, not `getExpoPushTokenAsync`) and `POST /api/efsc/device-tokens`. Logout sends `DELETE /api/efsc/device-tokens`. The API sends FCM HTTP v1 only when `FCM_ENABLED=true` and a service-account file is configured; otherwise it logs.
+
+`app.json` `extra.googleServicesFile` is a placeholder path (`./google-services.json`). Put the Firebase file there locally and set `android.googleServicesFile` to that path for a device build. Do not commit the file.

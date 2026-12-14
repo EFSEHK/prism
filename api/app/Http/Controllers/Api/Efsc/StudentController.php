@@ -21,6 +21,7 @@ class StudentController extends Controller
 
         $students = Student::query()
             ->with(['section.schoolClass.area:id,name'])
+            ->where('is_active', true)
             ->where(function ($qq) use ($term) {
                 $qq->where('first_name', 'like', "%{$term}%")
                     ->orWhere('last_name', 'like', "%{$term}%")
@@ -52,7 +53,16 @@ class StudentController extends Controller
         ]);
 
         $students = Student::query()
-            ->with(['studyGroup:id,name', 'section.schoolClass:id,name', 'section.schoolClass.area:id,name'])
+            ->with([
+                'studyGroup:id,name',
+                'section.schoolClass:id,name',
+                'section.schoolClass.area:id,name',
+                'parents:id,name,email',
+            ])
+            ->when(
+                ! $request->boolean('include_inactive'),
+                fn ($q) => $q->where('is_active', true)
+            )
             ->when(
                 ! empty($data['study_group_id']),
                 fn ($q) => $q->where('study_group_id', $data['study_group_id'])
@@ -72,6 +82,49 @@ class StudentController extends Controller
             ->get();
 
         return response()->json($students);
+    }
+
+    public function update(Request $request, Student $student)
+    {
+        abort_unless($request->user()->can('manage_student_roster'), 403);
+
+        $data = $request->validate([
+            'study_group_id' => 'sometimes|required|exists:study_groups,id',
+            'first_name' => 'sometimes|required|string|max:255',
+            'last_name' => 'nullable|string|max:255',
+            'admission_no' => 'sometimes|required|string|max:64|unique:students,admission_no,'.$student->id,
+            'section_id' => 'nullable|exists:sections,id',
+            'roll_no' => 'nullable|string|max:32',
+            'cnic' => 'nullable|string|max:20',
+            'father_name' => 'nullable|string|max:255',
+            'father_cnic' => 'nullable|string|max:20',
+            'guardian_name' => 'nullable|string|max:255',
+            'guardian_cnic' => 'nullable|string|max:20',
+            'father_is_guardian' => 'boolean',
+        ]);
+
+        $student->update($data);
+
+        return response()->json($student->fresh(['studyGroup:id,name', 'section.schoolClass:id,name']));
+    }
+
+    public function deactivate(Request $request, Student $student)
+    {
+        abort_unless($request->user()->can('manage_student_roster'), 403);
+        $student->update(['is_active' => false]);
+        if ($student->user) {
+            $student->user->revokeSessionsAndDevices();
+        }
+
+        return response()->json($student->fresh());
+    }
+
+    public function reactivate(Request $request, Student $student)
+    {
+        abort_unless($request->user()->can('manage_student_roster'), 403);
+        $student->update(['is_active' => true]);
+
+        return response()->json($student->fresh());
     }
 
     public function store(Request $request, StudentUserProvisioningService $provisioning)
