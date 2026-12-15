@@ -1,7 +1,8 @@
 <template>
   <div>
     <h1>Fee vouchers</h1>
-    <div class="card">
+    <p v-if="!isSuperadmin" class="muted">Voucher create and status updates are managed in AIMS. View vouchers and deposits here.</p>
+    <div v-if="isSuperadmin" class="card">
       <h2>Create voucher</h2>
       <label>Student
         <input
@@ -31,7 +32,7 @@
         <strong>{{ v.title }}</strong> — {{ v.student?.first_name }} {{ v.student?.last_name }}
         <span class="muted">{{ v.submission_status }}</span>
         <a v-if="v.file_path" :href="fileUrl(v.file_path)" target="_blank" rel="noopener" class="link">File</a>
-        <select v-model="statusPick[v.id]" @change="updateStatus(v.id)">
+        <select v-if="isSuperadmin" v-model="statusPick[v.id]" @change="updateStatus(v.id)">
           <option value="pending">pending</option>
           <option value="submitted">submitted</option>
           <option value="verified">verified</option>
@@ -59,6 +60,9 @@
 import { ref, reactive, onMounted } from 'vue'
 import api from '../api/client'
 import { paginated } from '../composables/format'
+import { useRoles } from '../composables/useRoles'
+
+const { isSuperadmin } = useRoles()
 
 const form = reactive({ title: 'Term fee' })
 const file = ref(null)

@@ -29,6 +29,7 @@ Upgrade from the **Plan Gaps (code-verified)** work. AIMS import/export code was
 - Read-only fee deposits API; panels on Web fees views and Mobile fees screen.
 - Web Reports (`/reports`): attendance below threshold, class result, fee defaulters; scoped permissions; sanitized CSV export with audit log.
 - Web Settings (`/admin/settings`): school info, attendance threshold, pass mark, notification feature toggles.
+- **AIMS source of truth:** academic structure, subjects, enrollment, and staff fee-voucher create/status stay **visible** to configured roles but are **read-only** in Prism (writes kept for superadmin escape hatch). Use AIMS import for updates. Year-end promotion and parent links remain editable.
 
 ### Year-end
 - Promote / detain / graduate / transfer with enrollment history (`student_enrollments`).

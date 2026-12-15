@@ -149,7 +149,7 @@ function confirmDelete(title, message, onConfirm) {
   ])
 }
 
-function StructureTab({ flashOk, flashErr }) {
+function StructureTab({ flashOk, flashErr, canWrite = false }) {
   const [years, setYears] = useState([])
   const [areas, setAreas] = useState([])
   const [classes, setClasses] = useState([])
@@ -519,12 +519,14 @@ function StructureTab({ flashOk, flashErr }) {
 
       <View style={styles.toolbar}>
         <Text style={styles.h3}>{levelTitle}</Text>
-        <Pressable onPress={openAdd} style={styles.addBtn}>
-          <Text style={styles.addBtnText}>Add {levelSingular}</Text>
-        </Pressable>
+        {canWrite ? (
+          <Pressable onPress={openAdd} style={styles.addBtn}>
+            <Text style={styles.addBtnText}>Add {levelSingular}</Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {formOpen ? (
+      {formOpen && canWrite ? (
         <View style={styles.formCard}>
           <Text style={styles.h3}>
             {editingId ? 'Edit' : 'Add'} {levelSingular}
@@ -643,7 +645,9 @@ function StructureTab({ flashOk, flashErr }) {
                 meta={`${y.starts_on || '—'} → ${y.ends_on || '—'}${y.is_current ? ' · Current' : ''}`}
                 onPress={() => selectYear(y)}
               />
-              <RowActions onEdit={() => openEditYear(y)} onDelete={() => deleteYear(y)} />
+              {canWrite ? (
+                <RowActions onEdit={() => openEditYear(y)} onDelete={() => deleteYear(y)} />
+              ) : null}
             </View>
           ))
         : null}
@@ -659,7 +663,9 @@ function StructureTab({ flashOk, flashErr }) {
                 meta={meta}
                 onPress={() => selectArea(a)}
               />
-              <RowActions onEdit={() => openEditArea(a)} onDelete={() => deleteArea(a)} />
+              {canWrite ? (
+                <RowActions onEdit={() => openEditArea(a)} onDelete={() => deleteArea(a)} />
+              ) : null}
             </View>
             )
           })
@@ -673,7 +679,9 @@ function StructureTab({ flashOk, flashErr }) {
                 meta={c.sequence != null ? `Seq ${c.sequence}` : undefined}
                 onPress={() => selectClass(c)}
               />
-              <RowActions onEdit={() => openEditClass(c)} onDelete={() => deleteClass(c)} />
+              {canWrite ? (
+                <RowActions onEdit={() => openEditClass(c)} onDelete={() => deleteClass(c)} />
+              ) : null}
             </View>
           ))
         : null}
@@ -682,7 +690,9 @@ function StructureTab({ flashOk, flashErr }) {
         ? sections.map((s) => (
             <View key={s.id}>
               <Card title={s.name} meta={s.sequence != null ? `Seq ${s.sequence}` : undefined} />
-              <RowActions onEdit={() => openEditSection(s)} onDelete={() => deleteSection(s)} />
+              {canWrite ? (
+                <RowActions onEdit={() => openEditSection(s)} onDelete={() => deleteSection(s)} />
+              ) : null}
             </View>
           ))
         : null}
@@ -690,7 +700,7 @@ function StructureTab({ flashOk, flashErr }) {
   )
 }
 
-function SubjectsTab({ flashOk, flashErr }) {
+function SubjectsTab({ flashOk, flashErr, canWrite = false }) {
   const [subjects, setSubjects] = useState([])
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
@@ -741,6 +751,7 @@ function SubjectsTab({ flashOk, flashErr }) {
   return (
     <View>
       <Text style={styles.h2}>Subject catalog</Text>
+      {canWrite ? (
       <View style={styles.formCard}>
         <Text style={styles.label}>Name</Text>
         <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Mathematics" />
@@ -752,6 +763,7 @@ function SubjectsTab({ flashOk, flashErr }) {
           disabled={saving || !name.trim()}
         />
       </View>
+      ) : null}
       <Section title={`Subjects (${subjects.length})`}>
         {!subjects.length ? <EmptyNote text="No subjects yet." /> : null}
         {subjects.map((s) => (
@@ -762,7 +774,7 @@ function SubjectsTab({ flashOk, flashErr }) {
   )
 }
 
-function AssignTab({ flashOk, flashErr }) {
+function AssignTab({ flashOk, flashErr, canWrite = false }) {
   const [groups, setGroups] = useState([])
   const [subjects, setSubjects] = useState([])
   const [groupId, setGroupId] = useState('')
@@ -864,12 +876,14 @@ function AssignTab({ flashOk, flashErr }) {
 
       <View style={styles.toolbar}>
         <Text style={styles.h3}>Study group</Text>
-        <Pressable onPress={() => setAddingGroup((v) => !v)} style={styles.addBtn}>
-          <Text style={styles.addBtnText}>{addingGroup ? 'Cancel' : 'Add group'}</Text>
-        </Pressable>
+        {canWrite ? (
+          <Pressable onPress={() => setAddingGroup((v) => !v)} style={styles.addBtn}>
+            <Text style={styles.addBtnText}>{addingGroup ? 'Cancel' : 'Add group'}</Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {addingGroup ? (
+      {addingGroup && canWrite ? (
         <View style={styles.formCard}>
           <Text style={styles.label}>Study group name</Text>
           <TextInput
@@ -902,8 +916,9 @@ function AssignTab({ flashOk, flashErr }) {
             return (
               <Pressable
                 key={s.id}
-                onPress={() => toggleSubject(s.id)}
-                style={[styles.checkRow, checked && styles.checkRowActive]}
+                onPress={() => canWrite && toggleSubject(s.id)}
+                style={[styles.checkRow, checked && styles.checkRowActive, !canWrite && styles.disabled]}
+                disabled={!canWrite}
               >
                 <Text style={styles.checkMark}>{checked ? '✓' : ''}</Text>
                 <Text style={styles.checkLabel}>
@@ -913,18 +928,20 @@ function AssignTab({ flashOk, flashErr }) {
               </Pressable>
             )
           })}
-          <PrimaryButton
-            label={saving ? 'Saving…' : 'Save subject assignment'}
-            onPress={saveAssignment}
-            disabled={saving}
-          />
+          {canWrite ? (
+            <PrimaryButton
+              label={saving ? 'Saving…' : 'Save subject assignment'}
+              onPress={saveAssignment}
+              disabled={saving}
+            />
+          ) : null}
         </>
       ) : null}
     </View>
   )
 }
 
-function EnrollTab({ flashOk, flashErr }) {
+function EnrollTab({ flashOk, flashErr, canWrite = false }) {
   const [classes, setClasses] = useState([])
   const [groups, setGroups] = useState([])
   const [filterSections, setFilterSections] = useState([])
@@ -1129,9 +1146,11 @@ function EnrollTab({ flashOk, flashErr }) {
     <View>
       <View style={styles.toolbar}>
         <Text style={styles.h2}>Student enrollment</Text>
-        <Pressable onPress={openForm} style={styles.addBtn}>
-          <Text style={styles.addBtnText}>Add new</Text>
-        </Pressable>
+        {canWrite ? (
+          <Pressable onPress={openForm} style={styles.addBtn}>
+            <Text style={styles.addBtnText}>Add new</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <ChipPicker
@@ -1163,7 +1182,7 @@ function EnrollTab({ flashOk, flashErr }) {
         placeholder="Search students…"
       />
 
-      {formOpen ? (
+      {formOpen && canWrite ? (
         <View style={styles.formCard}>
           <Text style={styles.h3}>Enroll student</Text>
           <Text style={styles.label}>Student name</Text>
@@ -1260,7 +1279,13 @@ function EnrollTab({ flashOk, flashErr }) {
       ) : null}
 
       {!filterClassId || !filterSectionId ? (
-        <EmptyNote text="Select a class and section to view enrolled students, or tap Add new to enroll." />
+        <EmptyNote
+          text={
+            canWrite
+              ? 'Select a class and section to view enrolled students, or tap Add new to enroll.'
+              : 'Select a class and section to view enrolled students.'
+          }
+        />
       ) : filtered.length ? (
         filtered.map((st) => (
           <Card
@@ -1292,6 +1317,7 @@ function EnrollTab({ flashOk, flashErr }) {
 export default function ConfigurationScreen({ permissions = [], roles = [] }) {
   const perms = useMemo(() => permissionNames(permissions), [permissions])
   const roleList = useMemo(() => roleNameList(roles), [roles])
+  const canWrite = roleList.includes('superadmin')
   const tabs = useMemo(() => buildTabs(perms, roleList), [perms, roleList])
   const [tab, setTab] = useState(() => buildTabs(perms, roleList)[0]?.id || 'structure')
   const [err, setErr] = useState('')
@@ -1338,7 +1364,11 @@ export default function ConfigurationScreen({ permissions = [], roles = [] }) {
       keyboardShouldPersistTaps="handled"
     >
       <Text style={styles.h1}>Academic configuration</Text>
-      <Text style={styles.hint}>Set up school structure, subjects, and student enrollment.</Text>
+      <Text style={styles.hint}>
+        {canWrite
+          ? 'Set up school structure, subjects, and student enrollment.'
+          : 'View school structure, subjects, and enrollment (managed in AIMS).'}
+      </Text>
       {err ? <Text style={ui.err}>{err}</Text> : null}
       {msg ? <Text style={styles.ok}>{msg}</Text> : null}
 
@@ -1359,10 +1389,10 @@ export default function ConfigurationScreen({ permissions = [], roles = [] }) {
       </ScrollView>
 
       <View key={`${tab}-${refreshKey}`}>
-        {tab === 'structure' ? <StructureTab flashOk={flashOk} flashErr={flashErr} /> : null}
-        {tab === 'subjects' ? <SubjectsTab flashOk={flashOk} flashErr={flashErr} /> : null}
-        {tab === 'assign' ? <AssignTab flashOk={flashOk} flashErr={flashErr} /> : null}
-        {tab === 'enroll' ? <EnrollTab flashOk={flashOk} flashErr={flashErr} /> : null}
+        {tab === 'structure' ? <StructureTab flashOk={flashOk} flashErr={flashErr} canWrite={canWrite} /> : null}
+        {tab === 'subjects' ? <SubjectsTab flashOk={flashOk} flashErr={flashErr} canWrite={canWrite} /> : null}
+        {tab === 'assign' ? <AssignTab flashOk={flashOk} flashErr={flashErr} canWrite={canWrite} /> : null}
+        {tab === 'enroll' ? <EnrollTab flashOk={flashOk} flashErr={flashErr} canWrite={canWrite} /> : null}
       </View>
     </ScrollView>
   )

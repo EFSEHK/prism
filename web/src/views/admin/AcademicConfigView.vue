@@ -2,7 +2,10 @@
   <div>
     <AdminBackNav />
     <h1>Academic configuration</h1>
-    <p class="muted">Set up school structure, subjects, student enrollment, and year-end promotion.</p>
+    <p class="muted">School structure, subjects, student enrollment, and year-end promotion.</p>
+    <p v-if="!canWriteAimsOwned" class="muted aims-notice">
+      Structure, subjects, and enrollment are managed in AIMS (read-only here). Year-end promotion and parent links stay editable in Prism.
+    </p>
 
     <div class="tabs">
       <button v-for="t in visibleTabs" :key="t.id" type="button" :class="{ active: tab === t.id }" @click="tab = t.id">
@@ -35,7 +38,13 @@
 
       <div class="structure-toolbar">
         <h3 class="structure-level-title">{{ structureLevelTitle }}</h3>
-        <button type="button" class="primary" :disabled="!canAddAtLevel" @click="openStructureModal(structureLevel)">
+        <button
+          v-if="canWriteAimsOwned"
+          type="button"
+          class="primary"
+          :disabled="!canAddAtLevel"
+          @click="openStructureModal(structureLevel)"
+        >
           Add {{ structureLevelSingular }}
         </button>
       </div>
@@ -58,8 +67,10 @@
               <td>{{ y.ends_on }}</td>
               <td>{{ y.is_current ? 'Yes' : '—' }}</td>
               <td class="col-actions" @click.stop>
-                <button type="button" class="row-action" @click="openEditYear(y)">Edit</button>
-                <button type="button" class="row-action danger" @click="deleteYear(y)">Delete</button>
+                <template v-if="canWriteAimsOwned">
+                  <button type="button" class="row-action" @click="openEditYear(y)">Edit</button>
+                  <button type="button" class="row-action danger" @click="deleteYear(y)">Delete</button>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -83,8 +94,10 @@
               <td>{{ a.name }}</td>
               <td>{{ a.section_head?.name ?? a.sectionHead?.name ?? '—' }}</td>
               <td class="col-actions" @click.stop>
-                <button type="button" class="row-action" @click="openEditArea(a)">Edit</button>
-                <button type="button" class="row-action danger" @click="deleteArea(a)">Delete</button>
+                <template v-if="canWriteAimsOwned">
+                  <button type="button" class="row-action" @click="openEditArea(a)">Edit</button>
+                  <button type="button" class="row-action danger" @click="deleteArea(a)">Delete</button>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -106,8 +119,10 @@
               <td class="col-sequence">{{ c.sequence }}</td>
               <td>{{ c.name }}</td>
               <td class="col-actions" @click.stop>
-                <button type="button" class="row-action" @click="openEditClass(c)">Edit</button>
-                <button type="button" class="row-action danger" @click="deleteClass(c)">Delete</button>
+                <template v-if="canWriteAimsOwned">
+                  <button type="button" class="row-action" @click="openEditClass(c)">Edit</button>
+                  <button type="button" class="row-action danger" @click="deleteClass(c)">Delete</button>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -129,8 +144,10 @@
               <td class="col-sequence">{{ s.sequence }}</td>
               <td>{{ s.name }}</td>
               <td class="col-actions">
-                <button type="button" class="row-action" @click="openEditSection(s)">Edit</button>
-                <button type="button" class="row-action danger" @click="deleteSection(s)">Delete</button>
+                <template v-if="canWriteAimsOwned">
+                  <button type="button" class="row-action" @click="openEditSection(s)">Edit</button>
+                  <button type="button" class="row-action danger" @click="deleteSection(s)">Delete</button>
+                </template>
               </td>
             </tr>
           </tbody>
@@ -226,7 +243,7 @@
     <!-- Subjects -->
     <div v-if="tab === 'subjects'" class="card">
       <h2>Subject catalog</h2>
-      <form class="add-form compact" @submit.prevent="createSubject">
+      <form v-if="canWriteAimsOwned" class="add-form compact" @submit.prevent="createSubject">
         <div class="form-grid">
           <div class="field">
             <span class="field-label">Name</span>
@@ -266,7 +283,7 @@
     <!-- Assign subjects to study group -->
     <div v-if="tab === 'assign'" class="card">
       <h2>Study groups & subject assignment</h2>
-      <p class="muted small">Create study groups and assign subjects to each group.</p>
+      <p class="muted small">View study groups and subject assignments{{ canWriteAimsOwned ? ', or create and assign here' : '' }}.</p>
       <div class="field picker-field">
         <span class="field-label">Study group</span>
         <div class="select-with-add">
@@ -277,16 +294,28 @@
             search-placeholder="Search groups…"
             @change="loadGroupSubjects"
           />
-          <button type="button" class="add-circle" title="Add study group" @click="openGroupModal">+</button>
+          <button
+            v-if="canWriteAimsOwned"
+            type="button"
+            class="add-circle"
+            title="Add study group"
+            @click="openGroupModal"
+          >+</button>
         </div>
       </div>
       <div v-if="assignGroupId" class="perm-grid">
         <label v-for="s in subjects" :key="s.id" class="perm-item">
-          <input v-model="assignedSubjectIds" type="checkbox" :value="s.id" />
+          <input v-model="assignedSubjectIds" type="checkbox" :value="s.id" :disabled="!canWriteAimsOwned" />
           {{ s.name }} <span v-if="s.code" class="muted">({{ s.code }})</span>
         </label>
       </div>
-      <button v-if="assignGroupId" type="button" class="primary" :disabled="saving" @click="saveGroupSubjects">
+      <button
+        v-if="assignGroupId && canWriteAimsOwned"
+        type="button"
+        class="primary"
+        :disabled="saving"
+        @click="saveGroupSubjects"
+      >
         {{ saving ? 'Saving…' : 'Save subject assignment' }}
       </button>
 
@@ -311,7 +340,7 @@
     <div v-if="tab === 'enroll'" class="card">
       <div class="enroll-header">
         <h2>Student enrollment</h2>
-        <button type="button" class="primary" @click="openEnrollModal">Add new</button>
+        <button v-if="canWriteAimsOwned" type="button" class="primary" @click="openEnrollModal">Add new</button>
       </div>
       <div class="enroll-filters">
         <div class="field picker-field">
@@ -500,6 +529,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '../../api/client'
 import { usePermissions } from '../../composables/usePermissions'
+import { useRoles } from '../../composables/useRoles'
 import SearchableSelect from '../../components/SearchableSelect.vue'
 import AdminBackNav from '../../components/AdminBackNav.vue'
 import PromotionPanel from './PromotionPanel.vue'
@@ -510,6 +540,10 @@ import {
 } from '../../utils/academicLabels'
 
 const { canManageAcademic, canManageRoster } = usePermissions()
+const { isSuperadmin } = useRoles()
+
+/** AIMS is source of truth for structure/subjects/enrollment; superadmin may still edit. */
+const canWriteAimsOwned = computed(() => isSuperadmin.value)
 
 const tab = ref(canManageAcademic.value ? 'structure' : 'enroll')
 const saving = ref(false)
