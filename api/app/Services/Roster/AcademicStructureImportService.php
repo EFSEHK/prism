@@ -7,6 +7,7 @@ use App\Models\Area;
 use App\Models\SchoolClass;
 use App\Models\Section;
 use App\Models\StudyGroup;
+use App\Support\CaseInsensitiveName;
 use Illuminate\Support\Facades\DB;
 
 class AcademicStructureImportService
@@ -19,14 +20,20 @@ class AcademicStructureImportService
         return DB::transaction(function () use ($name) {
             AcademicYear::query()->where('is_current', true)->update(['is_current' => false]);
 
-            return AcademicYear::query()->updateOrCreate(
-                ['name' => $name],
-                [
-                    'starts_on' => '2026-04-01',
-                    'ends_on' => '2027-03-31',
-                    'is_current' => true,
-                ]
-            );
+            $year = CaseInsensitiveName::find(AcademicYear::query(), $name);
+            $payload = [
+                'starts_on' => '2026-04-01',
+                'ends_on' => '2027-03-31',
+                'is_current' => true,
+            ];
+
+            if ($year) {
+                $year->update($payload);
+
+                return $year;
+            }
+
+            return AcademicYear::query()->create(array_merge(['name' => $name], $payload));
         });
     }
 
@@ -60,21 +67,31 @@ class AcademicStructureImportService
         }
 
         // Prefer seeded areas (Middle/Matric/College Boys|Girls) over plain Boys/Girls.
-        $area = Area::query()->firstOrCreate(
-            ['academic_year_id' => $year->id, 'name' => $areaName],
+        $area = CaseInsensitiveName::firstOrCreate(
+            Area::class,
+            ['academic_year_id' => $year->id],
+            $areaName,
             ['section_head_user_id' => null]
         );
 
-        $schoolClass = SchoolClass::query()->firstOrCreate(
-            ['area_id' => $area->id, 'name' => $grade],
+        $schoolClass = CaseInsensitiveName::firstOrCreate(
+            SchoolClass::class,
+            ['area_id' => $area->id],
+            $grade,
             ['grade_level' => $grade]
         );
 
-        $section = Section::query()->firstOrCreate(
-            ['school_class_id' => $schoolClass->id, 'name' => $sectionName]
+        $section = CaseInsensitiveName::firstOrCreate(
+            Section::class,
+            ['school_class_id' => $schoolClass->id],
+            $sectionName
         );
 
-        $studyGroup = StudyGroup::query()->firstOrCreate(['name' => $canonicalLabel]);
+        $studyGroup = CaseInsensitiveName::firstOrCreate(
+            StudyGroup::class,
+            [],
+            $canonicalLabel
+        );
 
         return $this->classMap[$classLabel] = $this->classMap[$canonicalLabel] = [
             'area' => $area,
@@ -134,11 +151,11 @@ class AcademicStructureImportService
         while (($row = fgetcsv($handle)) !== false) {
             $label = trim($row[4] ?? '');
             if ($label !== '') {
-                $labels[$label] = true;
+                $labels[CaseInsensitiveName::fold($label)] = $label;
             }
         }
         fclose($handle);
 
-        return array_keys($labels);
+        return array_values($labels);
     }
 }

@@ -146,6 +146,44 @@ class AimsImportTest extends TestCase
         ]);
     }
 
+    public function test_students_csv_import_treats_class_labels_as_case_insensitive(): void
+    {
+        $year = AcademicYear::query()->create([
+            'name' => '2026-27',
+            'starts_on' => '2026-04-01',
+            'ends_on' => '2027-03-31',
+            'is_current' => true,
+        ]);
+        $area = Area::query()->create(['academic_year_id' => $year->id, 'name' => 'Matric Boys']);
+        $schoolClass = SchoolClass::query()->create(['area_id' => $area->id, 'name' => '10th', 'grade_level' => '10th']);
+        $section = Section::query()->create(['school_class_id' => $schoolClass->id, 'name' => 'white']);
+        $group = StudyGroup::query()->create(['name' => '10th white boys']);
+
+        $user = User::factory()->create();
+        $user->assignRole('accountant');
+        $user->givePermissionTo('import_aims_data');
+
+        $csv = "admission_no,cnic,full_name,father_name,class_label,roll_no,status\n";
+        $csv .= "10010,3520212345680,Ali Khan,Imran Khan,10th white boys,1,ADMITTED\n";
+        $csv .= "10011,3520212345681,Omar Ali,Ahmed Ali,10TH WHITE BOYS,2,ADMITTED\n";
+        $csv .= "10012,3520212345682,Hassan Ali,Tariq Ali,10th White Boys,3,ADMITTED\n";
+        $csv .= "10013,3520212345683,Zara Khan,Bilal Khan,10TH White Boys,4,ADMITTED\n";
+
+        $file = UploadedFile::fake()->createWithContent('students_case.csv', $csv);
+
+        $this->actingAs($user)->postJson('/api/efsc/import/aims/students', [
+            'file' => $file,
+        ])
+            ->assertOk()
+            ->assertJsonPath('stats.succeeded', 4)
+            ->assertJsonPath('stats.failed', 0);
+
+        $this->assertSame(1, SchoolClass::query()->count());
+        $this->assertSame(1, Section::query()->count());
+        $this->assertSame(1, StudyGroup::query()->count());
+        $this->assertSame(4, Student::query()->where('section_id', $section->id)->where('study_group_id', $group->id)->count());
+    }
+
     public function test_import_requires_permission(): void
     {
         $user = User::factory()->create();

@@ -5,14 +5,17 @@ namespace App\Services\Aims;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\StudyGroup;
+use App\Support\CaseInsensitiveName;
 
 class AimsSubjectResolver
 {
     public function resolve(string $name, ?Student $student = null): Subject
     {
         $name = trim($name);
-        $subject = Subject::query()->firstOrCreate(
-            ['name' => $name],
+        $subject = CaseInsensitiveName::firstOrCreate(
+            Subject::class,
+            [],
+            $name,
             ['code' => strtoupper(substr(preg_replace('/\s+/', '', $name) ?? $name, 0, 8))]
         );
 

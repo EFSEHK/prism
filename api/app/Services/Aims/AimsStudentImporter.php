@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Services\Roster\AcademicStructureImportService;
 use App\Services\Roster\StudentCsvImportService;
 use App\Services\StudentUserProvisioningService;
+use App\Support\CaseInsensitiveName;
 use Illuminate\Support\Facades\DB;
 
 class AimsStudentImporter
@@ -69,10 +70,10 @@ class AimsStudentImporter
         foreach ($rows as $row) {
             $label = trim($row['class_label'] ?? '');
             if ($label !== '') {
-                $labels[$label] = true;
+                $labels[CaseInsensitiveName::fold($label)] = $label;
             }
         }
-        foreach (array_keys($labels) as $label) {
+        foreach ($labels as $label) {
             try {
                 $this->academic->resolveClass($label, $year);
             } catch (\Throwable $e) {

@@ -10,8 +10,11 @@ use App\Models\Section;
 use App\Models\StudyGroup;
 use App\Models\Subject;
 use App\Models\User;
+use App\Support\CaseInsensitiveName;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AcademicController extends Controller
 {
@@ -100,6 +103,8 @@ class AcademicController extends Controller
             'ends_on' => 'required|date|after:starts_on',
             'is_current' => 'boolean',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(AcademicYear::query(), $data['name'], 'A session year with this name already exists.');
 
         return response()->json(AcademicYear::create($data), 201);
     }
@@ -113,6 +118,13 @@ class AcademicController extends Controller
             'ends_on' => 'required|date|after:starts_on',
             'is_current' => 'boolean',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            AcademicYear::query(),
+            $data['name'],
+            'A session year with this name already exists.',
+            $academicYear->id
+        );
         $academicYear->update($data);
 
         return response()->json($academicYear);
@@ -137,6 +149,13 @@ class AcademicController extends Controller
             $data['sequence'] = $this->nextAreaSequence((int) $data['academic_year_id']);
         }
 
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            Area::query()->where('academic_year_id', $data['academic_year_id']),
+            $data['name'],
+            'An area with this name already exists in this session year.'
+        );
+
         $area = Area::create($data)->load(['academicYear:id,name', 'sectionHead:id,name,email']);
 
         return response()->json($area, 201);
@@ -146,6 +165,13 @@ class AcademicController extends Controller
     {
         abort_unless($request->user()->can('manage_academic_structure'), 403);
         $data = $request->validate($this->areaPayloadRules());
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            Area::query()->where('academic_year_id', $area->academic_year_id),
+            $data['name'],
+            'An area with this name already exists in this session year.',
+            $area->id
+        );
         $area->update($data);
 
         return response()->json($area->load(['academicYear:id,name', 'sectionHead:id,name,email']));
@@ -172,6 +198,13 @@ class AcademicController extends Controller
             $data['sequence'] = $this->nextClassSequence((int) $data['area_id']);
         }
 
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            SchoolClass::query()->where('area_id', $data['area_id']),
+            $data['name'],
+            'A class with this name already exists in this area.'
+        );
+
         return response()->json(SchoolClass::create($data)->load('area:id,name'), 201);
     }
 
@@ -182,6 +215,13 @@ class AcademicController extends Controller
             'name' => 'required|string|max:255',
             'sequence' => 'nullable|integer|min:0',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            SchoolClass::query()->where('area_id', $schoolClass->area_id),
+            $data['name'],
+            'A class with this name already exists in this area.',
+            $schoolClass->id
+        );
         $schoolClass->update($data);
 
         return response()->json($schoolClass->load('area:id,name'));
@@ -208,6 +248,13 @@ class AcademicController extends Controller
             $data['sequence'] = $this->nextSectionSequence((int) $data['school_class_id']);
         }
 
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            Section::query()->where('school_class_id', $data['school_class_id']),
+            $data['name'],
+            'A section with this name already exists in this class.'
+        );
+
         return response()->json(Section::create($data)->load('schoolClass:id,name'), 201);
     }
 
@@ -218,6 +265,13 @@ class AcademicController extends Controller
             'name' => 'required|string|max:255',
             'sequence' => 'nullable|integer|min:0',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(
+            Section::query()->where('school_class_id', $section->school_class_id),
+            $data['name'],
+            'A section with this name already exists in this class.',
+            $section->id
+        );
         $section->update($data);
 
         return response()->json($section->load('schoolClass:id,name'));
@@ -237,6 +291,8 @@ class AcademicController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(StudyGroup::query(), $data['name'], 'A study group with this name already exists.');
 
         return response()->json(StudyGroup::create($data), 201);
     }
@@ -248,6 +304,8 @@ class AcademicController extends Controller
             'name' => 'required|string|max:255',
             'code' => 'nullable|string|max:32',
         ]);
+        $data['name'] = trim($data['name']);
+        $this->rejectDuplicateName(Subject::query(), $data['name'], 'A subject with this name already exists.');
 
         return response()->json(Subject::create($data), 201);
     }
@@ -259,6 +317,15 @@ class AcademicController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'code' => 'nullable|string|max:32',
         ]);
+        if (array_key_exists('name', $data)) {
+            $data['name'] = trim($data['name']);
+            $this->rejectDuplicateName(
+                Subject::query(),
+                $data['name'],
+                'A subject with this name already exists.',
+                $subject->id
+            );
+        }
         $subject->update($data);
 
         return response()->json($subject);
@@ -330,6 +397,16 @@ class AcademicController extends Controller
         $max = Section::query()->where('school_class_id', $schoolClassId)->max('sequence');
 
         return $max === null ? 1 : ((int) $max + 1);
+    }
+
+    /**
+     * @param  Builder<\Illuminate\Database\Eloquent\Model>  $query
+     */
+    private function rejectDuplicateName(Builder $query, string $name, string $message, ?int $ignoreId = null): void
+    {
+        if (CaseInsensitiveName::exists($query, $name, $ignoreId)) {
+            throw ValidationException::withMessages(['name' => $message]);
+        }
     }
 
     private function canReadAcademic(Request $request): bool

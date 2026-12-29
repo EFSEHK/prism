@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\Area;
 use App\Models\SchoolClass;
 use App\Models\Section;
+use App\Support\CaseInsensitiveName;
 use Illuminate\Database\Seeder;
 
 class SchoolDataSeeder extends Seeder
@@ -46,14 +47,13 @@ class SchoolDataSeeder extends Seeder
 
     public function run(): void
     {
-        $year = AcademicYear::query()->firstOrCreate(
-            ['name' => '2026-27'],
-            [
+        $year = CaseInsensitiveName::find(AcademicYear::query(), '2026-27')
+            ?? AcademicYear::query()->create([
+                'name' => '2026-27',
                 'starts_on' => '2026-04-01',
                 'ends_on' => '2027-03-31',
                 'is_current' => true,
-            ]
-        );
+            ]);
 
         if (! $year->is_current) {
             AcademicYear::query()->where('is_current', true)->update(['is_current' => false]);
@@ -63,26 +63,54 @@ class SchoolDataSeeder extends Seeder
         $areaSequence = 0;
         foreach (self::STRUCTURE as $areaName => $classes) {
             $areaSequence++;
-            $area = Area::query()->updateOrCreate(
-                ['academic_year_id' => $year->id, 'name' => $areaName],
-                ['sequence' => $areaSequence, 'section_head_user_id' => null]
+            $area = CaseInsensitiveName::find(
+                Area::query()->where('academic_year_id', $year->id),
+                $areaName
             );
+            if ($area) {
+                $area->update(['sequence' => $areaSequence, 'section_head_user_id' => null]);
+            } else {
+                $area = Area::query()->create([
+                    'academic_year_id' => $year->id,
+                    'name' => $areaName,
+                    'sequence' => $areaSequence,
+                    'section_head_user_id' => null,
+                ]);
+            }
 
             $classSequence = 0;
             foreach ($classes as $className => $sections) {
                 $classSequence++;
-                $schoolClass = SchoolClass::query()->updateOrCreate(
-                    ['area_id' => $area->id, 'name' => $className],
-                    ['sequence' => $classSequence]
+                $schoolClass = CaseInsensitiveName::find(
+                    SchoolClass::query()->where('area_id', $area->id),
+                    $className
                 );
+                if ($schoolClass) {
+                    $schoolClass->update(['sequence' => $classSequence]);
+                } else {
+                    $schoolClass = SchoolClass::query()->create([
+                        'area_id' => $area->id,
+                        'name' => $className,
+                        'sequence' => $classSequence,
+                    ]);
+                }
 
                 $sectionSequence = 0;
                 foreach ($sections as $sectionName) {
                     $sectionSequence++;
-                    Section::query()->updateOrCreate(
-                        ['school_class_id' => $schoolClass->id, 'name' => $sectionName],
-                        ['sequence' => $sectionSequence]
+                    $section = CaseInsensitiveName::find(
+                        Section::query()->where('school_class_id', $schoolClass->id),
+                        $sectionName
                     );
+                    if ($section) {
+                        $section->update(['sequence' => $sectionSequence]);
+                    } else {
+                        Section::query()->create([
+                            'school_class_id' => $schoolClass->id,
+                            'name' => $sectionName,
+                            'sequence' => $sectionSequence,
+                        ]);
+                    }
                 }
             }
         }
