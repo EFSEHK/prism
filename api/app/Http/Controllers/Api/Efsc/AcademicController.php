@@ -414,6 +414,8 @@ class AcademicController extends Controller
         return $request->user()->can('manage_academic_structure')
             || $request->user()->can('manage_student_roster')
             || $request->user()->can('mark_attendance')
+            || $request->user()->can('verify_attendance')
+            || $request->user()->can('view_attendance_reports')
             || $request->user()->can('enter_marks')
             || $request->user()->can('publish_user_broadcasts')
             || $request->user()->can('view_dashboard')

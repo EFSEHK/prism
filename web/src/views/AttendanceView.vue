@@ -2,7 +2,10 @@
   <div class="attendance-page">
     <h1>Attendance</h1>
 
-    <div class="tabs">
+    <p v-if="academicErr" class="error">{{ academicErr }}</p>
+    <p v-else-if="!tabs.length" class="empty">You do not have attendance permissions for this account.</p>
+
+    <div v-if="tabs.length" class="tabs">
       <button
         v-for="t in tabs"
         :key="t.id"
@@ -15,16 +18,28 @@
     </div>
 
     <!-- Mark Attendance -->
-    <section v-if="activeTab === 'mark'" class="card">
+    <section v-if="tabs.length && activeTab === 'mark'" class="card">
       <h2>Mark Attendance</h2>
       <div class="enroll-filters">
+        <div class="field picker-field">
+          <span class="field-label">Area</span>
+          <SearchableSelect
+            v-model="markAreaId"
+            :options="areaOptions"
+            placeholder="Select area…"
+            search-placeholder="Search areas…"
+            :allow-empty="false"
+            @change="onMarkAreaChange"
+          />
+        </div>
         <div class="field picker-field">
           <span class="field-label">Class</span>
           <SearchableSelect
             v-model="classId"
-            :options="classOptions"
+            :options="markClassOptions"
             placeholder="Select class…"
             search-placeholder="Search classes…"
+            :disabled="!markAreaId"
             :allow-empty="false"
             @change="onMarkClassChange"
           />
@@ -108,20 +123,31 @@
           Status: <strong>{{ statusLabel(currentBatch.status) }}</strong>
         </p>
       </div>
+      <p v-if="markLoaded && !loadingMark && !markStudents.length && !markErr" class="empty">No students in this section.</p>
       <p v-if="markMsg" class="ok">{{ markMsg }}</p>
       <p v-if="markErr" class="error">{{ markErr }}</p>
     </section>
 
     <!-- Pending approval (section head, principal, admin, etc.) -->
-    <section v-if="activeTab === 'pending'" class="card">
+    <section v-if="tabs.length && activeTab === 'pending'" class="card">
       <h2>Pending approval</h2>
       <p class="muted small">Submitted attendance awaiting approval. Approved records appear in Attendance summary.</p>
       <div class="enroll-filters">
         <div class="field picker-field">
+          <span class="field-label">Area</span>
+          <SearchableSelect
+            v-model="pendingAreaId"
+            :options="areaOptions"
+            placeholder="All areas"
+            search-placeholder="Search areas…"
+            @change="onPendingAreaChange"
+          />
+        </div>
+        <div v-if="pendingAreaId" class="field picker-field">
           <span class="field-label">Class</span>
           <SearchableSelect
             v-model="pendingClassId"
-            :options="classOptions"
+            :options="pendingClassOptions"
             placeholder="All classes"
             search-placeholder="Search classes…"
             @change="onPendingClassChange"
@@ -173,17 +199,29 @@
     </section>
 
     <!-- Attendance status (teacher / class incharge — submitted & approved only) -->
-    <section v-if="activeTab === 'status'" class="card">
+    <section v-if="tabs.length && activeTab === 'status'" class="card">
       <h2>Attendance status</h2>
       <p class="muted small">View submitted and approved attendance. Drafts remain editable under Mark Attendance.</p>
       <div class="enroll-filters">
         <div class="field picker-field">
+          <span class="field-label">Area</span>
+          <SearchableSelect
+            v-model="statusAreaId"
+            :options="areaOptions"
+            placeholder="Select area…"
+            search-placeholder="Search areas…"
+            :allow-empty="false"
+            @change="onStatusAreaChange"
+          />
+        </div>
+        <div class="field picker-field">
           <span class="field-label">Class</span>
           <SearchableSelect
             v-model="statusClassId"
-            :options="classOptions"
+            :options="statusClassOptions"
             placeholder="Select class…"
             search-placeholder="Search classes…"
+            :disabled="!statusAreaId"
             :allow-empty="false"
             @change="onStatusClassChange"
           />
@@ -230,16 +268,28 @@
     </section>
 
     <!-- Attendance Summary -->
-    <section v-if="activeTab === 'summary'" class="card">
+    <section v-if="tabs.length && activeTab === 'summary'" class="card">
       <h2>Attendance Summary</h2>
       <div class="enroll-filters">
+        <div class="field picker-field">
+          <span class="field-label">Area</span>
+          <SearchableSelect
+            v-model="summaryAreaId"
+            :options="areaOptions"
+            placeholder="Select area…"
+            search-placeholder="Search areas…"
+            :allow-empty="false"
+            @change="onSummaryAreaChange"
+          />
+        </div>
         <div class="field picker-field">
           <span class="field-label">Class</span>
           <SearchableSelect
             v-model="summaryClassId"
-            :options="classOptions"
+            :options="summaryClassOptions"
             placeholder="All classes"
             search-placeholder="Search classes…"
+            :disabled="!summaryAreaId"
             @change="onSummaryClassChange"
           />
         </div>
@@ -272,7 +322,7 @@
 
       <p v-if="summaryErr" class="error">{{ summaryErr }}</p>
       <p v-else-if="summaryLoaded && summaryMode === 'none'" class="empty">
-        Select a class for a cumulative summary, or select a section for per-student totals.
+        Select an area for a cumulative summary, or select a section for per-student totals.
       </p>
 
       <template v-else-if="summaryLoaded && summaryMode === 'cumulative'">
@@ -365,6 +415,7 @@ import {
   formatClassLabel,
   formatClassSectionLabel,
   formatSectionLabel,
+  sentenceCaseToken,
 } from '../utils/academicLabels'
 
 const { can } = usePermissions()
@@ -392,7 +443,9 @@ const activeTab = ref('mark')
 const allAreas = ref([])
 const allClasses = ref([])
 const allSections = ref([])
+const academicErr = ref('')
 
+const markAreaId = ref('')
 const classId = ref('')
 const sectionId = ref('')
 const markDate = ref(todayInputDate())
@@ -400,6 +453,7 @@ const markStudents = ref([])
 const statuses = reactive({})
 const currentBatch = ref(null)
 const loadingMark = ref(false)
+const markLoaded = ref(false)
 const saving = ref(false)
 const submitting = ref(false)
 const markMsg = ref('')
@@ -409,6 +463,7 @@ const markLocked = computed(() =>
   Boolean(currentBatch.value && ['submitted', 'verified'].includes(currentBatch.value.status)),
 )
 
+const pendingAreaId = ref('')
 const pendingClassId = ref('')
 const pendingSectionId = ref('')
 const pendingBatches = ref([])
@@ -419,6 +474,7 @@ const expandedPendingId = ref(null)
 const pendingDetail = ref(null)
 const pendingDetailLoading = ref(false)
 
+const statusAreaId = ref('')
 const statusClassId = ref('')
 const statusSectionId = ref('')
 const statusBatches = ref([])
@@ -431,6 +487,7 @@ const statusDetailLoading = ref(false)
 
 const verifying = ref(false)
 
+const summaryAreaId = ref('')
 const summaryClassId = ref('')
 const summarySectionId = ref('')
 const summaryFrom = ref(monthStartInputDate())
@@ -444,10 +501,18 @@ const loadingSummary = ref(false)
 const summaryErr = ref('')
 
 const canLoadSummary = computed(
-  () => Boolean(summarySectionId.value || summaryClassId.value),
+  () => Boolean(summarySectionId.value || summaryClassId.value || summaryAreaId.value),
 )
 
 function sortSections(items) {
+  return [...items].sort((a, b) => {
+    const seqCmp = (a.sequence ?? 0) - (b.sequence ?? 0)
+    if (seqCmp !== 0) return seqCmp
+    return (a.name || '').localeCompare(b.name || '')
+  })
+}
+
+function sortAreas(items) {
   return [...items].sort((a, b) => {
     const seqCmp = (a.sequence ?? 0) - (b.sequence ?? 0)
     if (seqCmp !== 0) return seqCmp
@@ -466,8 +531,18 @@ function sortClassesByAreaThenClass(classes) {
   })
 }
 
-function classesForPicker() {
-  return sortClassesByAreaThenClass(allClasses.value)
+function classesForArea(areaIdValue) {
+  const list = areaIdValue
+    ? allClasses.value.filter((c) => String(c.area_id) === String(areaIdValue))
+    : allClasses.value
+  return sortClassesByAreaThenClass(list)
+}
+
+function classOptionsForArea(areaIdValue) {
+  return classesForArea(areaIdValue).map((c) => ({
+    value: String(c.id),
+    label: areaIdValue ? sentenceCaseToken(c.name) : classLabel(c),
+  }))
 }
 
 function sectionsForClass(classIdValue) {
@@ -485,13 +560,22 @@ function classLabel(c) {
   return formatClassLabel(c?.name, c?.area?.name)
 }
 
+function firstId(items) {
+  return items.length ? String(items[0].id) : ''
+}
+
 function breakdownClassLabel(row) {
   return formatClassLabel(row?.class_name, row?.area_name)
 }
 
-const classOptions = computed(() =>
-  classesForPicker().map((c) => ({ value: String(c.id), label: classLabel(c) })),
+const areaOptions = computed(() =>
+  sortAreas(allAreas.value).map((a) => ({ value: String(a.id), label: a.name })),
 )
+
+const markClassOptions = computed(() => classOptionsForArea(markAreaId.value))
+const pendingClassOptions = computed(() => classOptionsForArea(pendingAreaId.value))
+const statusClassOptions = computed(() => classOptionsForArea(statusAreaId.value))
+const summaryClassOptions = computed(() => classOptionsForArea(summaryAreaId.value))
 
 const markSections = computed(() => sectionsForClass(classId.value))
 
@@ -534,34 +618,62 @@ onMounted(async () => {
 })
 
 async function loadAcademic() {
-  const [areaRes, classRes, secRes] = await Promise.all([
-    api.get('/efsc/academic/areas').catch(() => ({ data: [] })),
-    api.get('/efsc/academic/classes').catch(() => ({ data: [] })),
-    api.get('/efsc/academic/sections').catch(() => ({ data: [] })),
-  ])
-  allAreas.value = areaRes.data?.data ?? areaRes.data ?? []
-  allClasses.value = classRes.data?.data ?? classRes.data ?? []
-  allSections.value = secRes.data?.data ?? secRes.data ?? []
-  const sorted = classesForPicker()
-  if (sorted.length) {
-    classId.value = String(sorted[0].id)
-    statusClassId.value = String(sorted[0].id)
-    onMarkClassChange()
-    onStatusClassChange()
+  academicErr.value = ''
+  try {
+    const [areaRes, classRes, secRes] = await Promise.all([
+      api.get('/efsc/academic/areas'),
+      api.get('/efsc/academic/classes'),
+      api.get('/efsc/academic/sections'),
+    ])
+    allAreas.value = areaRes.data?.data ?? areaRes.data ?? []
+    allClasses.value = classRes.data?.data ?? classRes.data ?? []
+    allSections.value = secRes.data?.data ?? secRes.data ?? []
+  } catch (e) {
+    academicErr.value = e.response?.data?.message || 'Failed to load areas, classes, and sections'
+    allAreas.value = []
+    allClasses.value = []
+    allSections.value = []
+    return
   }
+  const areas = sortAreas(allAreas.value)
+  if (areas.length) {
+    const firstAreaId = String(areas[0].id)
+    markAreaId.value = firstAreaId
+    statusAreaId.value = firstAreaId
+    summaryAreaId.value = firstAreaId
+    onMarkAreaChange()
+    onStatusAreaChange()
+    onSummaryAreaChange()
+  }
+}
+
+function onMarkAreaChange() {
+  classId.value = firstId(classesForArea(markAreaId.value))
+  onMarkClassChange()
 }
 
 function onMarkClassChange() {
   const secs = markSections.value
   sectionId.value = secs.length ? String(secs[0].id) : ''
   markStudents.value = []
+  markLoaded.value = false
   currentBatch.value = null
   markMsg.value = ''
   markErr.value = ''
 }
 
+function onPendingAreaChange() {
+  pendingClassId.value = ''
+  pendingSectionId.value = ''
+}
+
 function onPendingClassChange() {
   pendingSectionId.value = ''
+}
+
+function onStatusAreaChange() {
+  statusClassId.value = firstId(classesForArea(statusAreaId.value))
+  onStatusClassChange()
 }
 
 function onStatusClassChange() {
@@ -573,6 +685,12 @@ function onStatusClassChange() {
   statusDetail.value = null
 }
 
+function onSummaryAreaChange() {
+  summaryClassId.value = ''
+  summarySectionId.value = ''
+  maybeAutoLoadSummary()
+}
+
 function onSummaryClassChange() {
   summarySectionId.value = ''
   maybeAutoLoadSummary()
@@ -581,7 +699,7 @@ function onSummaryClassChange() {
 function maybeAutoLoadSummary() {
   if (activeTab.value !== 'summary') return
   if (summarySectionId.value) return
-  if (!summaryClassId.value) {
+  if (!summaryClassId.value && !summaryAreaId.value) {
     summaryLoaded.value = false
     summaryMode.value = 'none'
     cumulativeBreakdown.value = []
@@ -611,6 +729,7 @@ watch(tabs, () => {
 async function loadMarkStudents() {
   if (!sectionId.value) return
   loadingMark.value = true
+  markLoaded.value = false
   markErr.value = ''
   markMsg.value = ''
   try {
@@ -638,6 +757,7 @@ async function loadMarkStudents() {
     markStudents.value = []
   } finally {
     loadingMark.value = false
+    markLoaded.value = true
   }
 }
 
@@ -706,6 +826,7 @@ async function loadPending() {
     const params = { status: 'submitted', per_page: 100 }
     if (pendingSectionId.value) params.section_id = pendingSectionId.value
     else if (pendingClassId.value) params.school_class_id = pendingClassId.value
+    else if (pendingAreaId.value) params.area_id = pendingAreaId.value
     const { data } = await api.get('/efsc/attendance/batches', { params })
     pendingBatches.value = data?.data ?? []
     pendingLoaded.value = true
@@ -806,6 +927,7 @@ async function loadSummary() {
   summaryErr.value = ''
   try {
     const params = {}
+    if (summaryAreaId.value) params.area_id = summaryAreaId.value
     if (summaryClassId.value) params.school_class_id = summaryClassId.value
     if (summarySectionId.value) params.section_id = summarySectionId.value
     if (summaryFrom.value) params.from = summaryFrom.value

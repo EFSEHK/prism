@@ -72,6 +72,14 @@ function sortSections(items) {
   })
 }
 
+function sortAreas(items) {
+  return [...items].sort((a, b) => {
+    const seqCmp = (a.sequence ?? 0) - (b.sequence ?? 0)
+    if (seqCmp !== 0) return seqCmp
+    return (a.name || '').localeCompare(b.name || '')
+  })
+}
+
 function sortClassesByAreaThenClass(areas, classes) {
   const areaSeq = new Map(areas.map((a) => [a.id, a.sequence ?? 0]))
   return [...classes].sort((a, b) => {
@@ -83,10 +91,17 @@ function sortClassesByAreaThenClass(areas, classes) {
   })
 }
 
-function classesForPicker(areas, classes) {
-  return sortClassesByAreaThenClass(areas, classes).map((c) => ({
+function areaOptionsForPicker(areas) {
+  return sortAreas(areas).map((a) => ({ id: a.id, name: a.name }))
+}
+
+function classesForArea(areas, classes, areaId) {
+  const list = areaId
+    ? classes.filter((c) => String(c.area_id) === String(areaId))
+    : classes
+  return sortClassesByAreaThenClass(areas, list).map((c) => ({
     id: c.id,
-    name: classLabel(c),
+    name: areaId ? sentenceCaseToken(c.name) : classLabel(c),
   }))
 }
 
@@ -168,6 +183,7 @@ function Picker({ label, value, options, onChange, disabled }) {
 }
 
 function MarkTab({ areas, classes, sections }) {
+  const [areaId, setAreaId] = useState('')
   const [classId, setClassId] = useState('')
   const [sectionId, setSectionId] = useState('')
   const [date, setDate] = useState(todayInputDate())
@@ -175,23 +191,31 @@ function MarkTab({ areas, classes, sections }) {
   const [statuses, setStatuses] = useState({})
   const [batch, setBatch] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
-  const classOptions = useMemo(() => classesForPicker(areas, classes), [areas, classes])
+  const areaOptions = useMemo(() => areaOptionsForPicker(areas), [areas])
+  const classOptions = useMemo(() => classesForArea(areas, classes, areaId), [areas, classes, areaId])
   const classSections = useMemo(() => sectionsForClass(sections, classId), [sections, classId])
   const markLocked = Boolean(batch && ['submitted', 'verified'].includes(batch.status))
 
   useEffect(() => {
-    if (classOptions.length && !classId) setClassId(String(classOptions[0].id))
-  }, [classOptions])
+    if (areaOptions.length && !areaId) setAreaId(String(areaOptions[0].id))
+  }, [areaOptions, areaId])
+
+  useEffect(() => {
+    if (classOptions.length) setClassId(String(classOptions[0].id))
+    else setClassId('')
+  }, [areaId, classOptions])
 
   useEffect(() => {
     if (classSections.length) setSectionId(String(classSections[0].id))
     else setSectionId('')
     setStudents([])
+    setLoaded(false)
     setBatch(null)
     setMsg('')
     setErr('')
@@ -200,6 +224,7 @@ function MarkTab({ areas, classes, sections }) {
   async function loadStudents() {
     if (!sectionId) return
     setLoading(true)
+    setLoaded(false)
     setErr('')
     setMsg('')
     try {
@@ -225,6 +250,7 @@ function MarkTab({ areas, classes, sections }) {
       setStudents([])
     } finally {
       setLoading(false)
+      setLoaded(true)
     }
   }
 
@@ -292,7 +318,14 @@ function MarkTab({ areas, classes, sections }) {
   return (
     <View>
       <Text style={styles.h2}>Mark Attendance</Text>
-      <Picker label="Class" value={classId} options={classOptions} onChange={setClassId} />
+      <Picker label="Area" value={areaId} options={areaOptions} onChange={setAreaId} />
+      <Picker
+        label="Class"
+        value={classId}
+        options={classOptions}
+        onChange={setClassId}
+        disabled={!areaId}
+      />
       <Picker
         label="Section"
         value={sectionId}
@@ -305,6 +338,10 @@ function MarkTab({ areas, classes, sections }) {
       <Pressable style={styles.btn} onPress={loadStudents} disabled={!sectionId || loading}>
         <Text style={styles.btnText}>{loading ? 'Loading…' : 'Load students'}</Text>
       </Pressable>
+
+      {loaded && !loading && !students.length && !err ? (
+        <EmptyNote text="No students in this section." />
+      ) : null}
 
       {students.map((s, index) => (
         <View key={s.id} style={styles.studentBlock}>
@@ -383,6 +420,7 @@ function MarkTab({ areas, classes, sections }) {
 }
 
 function PendingTab({ areas, classes, sections }) {
+  const [areaId, setAreaId] = useState('')
   const [classId, setClassId] = useState('')
   const [sectionId, setSectionId] = useState('')
   const [batches, setBatches] = useState([])
@@ -394,7 +432,8 @@ function PendingTab({ areas, classes, sections }) {
   const [verifying, setVerifying] = useState(false)
   const [err, setErr] = useState('')
 
-  const classOptions = useMemo(() => classesForPicker(areas, classes), [areas, classes])
+  const areaOptions = useMemo(() => areaOptionsForPicker(areas), [areas])
+  const classOptions = useMemo(() => classesForArea(areas, classes, areaId), [areas, classes, areaId])
   const classSections = useMemo(() => sectionsForClass(sections, classId || null), [sections, classId])
 
   async function loadPending() {
@@ -406,6 +445,7 @@ function PendingTab({ areas, classes, sections }) {
       const params = { status: 'submitted', per_page: 100 }
       if (sectionId) params.section_id = sectionId
       else if (classId) params.school_class_id = classId
+      else if (areaId) params.area_id = areaId
       const { data } = await apiClient.get('/efsc/attendance/batches', { params })
       setBatches(data?.data ?? [])
       setLoaded(true)
@@ -462,14 +502,26 @@ function PendingTab({ areas, classes, sections }) {
         Submitted attendance awaiting approval. Approved records appear in Attendance summary.
       </Text>
       <Picker
-        label="Class"
-        value={classId || 'all'}
-        options={[{ id: 'all', name: 'All classes' }, ...classOptions]}
+        label="Area"
+        value={areaId || 'all'}
+        options={[{ id: 'all', name: 'All areas' }, ...areaOptions]}
         onChange={(v) => {
-          setClassId(v === 'all' ? '' : v)
+          setAreaId(v === 'all' ? '' : v)
+          setClassId('')
           setSectionId('')
         }}
       />
+      {areaId ? (
+        <Picker
+          label="Class"
+          value={classId || 'all'}
+          options={[{ id: 'all', name: 'All classes' }, ...classOptions]}
+          onChange={(v) => {
+            setClassId(v === 'all' ? '' : v)
+            setSectionId('')
+          }}
+        />
+      ) : null}
       {classId ? (
         <Picker
           label="Section"
@@ -528,6 +580,7 @@ function PendingTab({ areas, classes, sections }) {
 }
 
 function StatusTab({ areas, classes, sections, canMark, canViewSummary }) {
+  const [areaId, setAreaId] = useState('')
   const [classId, setClassId] = useState('')
   const [sectionId, setSectionId] = useState('')
   const [batches, setBatches] = useState([])
@@ -538,12 +591,18 @@ function StatusTab({ areas, classes, sections, canMark, canViewSummary }) {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
 
-  const classOptions = useMemo(() => classesForPicker(areas, classes), [areas, classes])
+  const areaOptions = useMemo(() => areaOptionsForPicker(areas), [areas])
+  const classOptions = useMemo(() => classesForArea(areas, classes, areaId), [areas, classes, areaId])
   const classSections = useMemo(() => sectionsForClass(sections, classId), [sections, classId])
 
   useEffect(() => {
-    if (classOptions.length && !classId) setClassId(String(classOptions[0].id))
-  }, [classOptions])
+    if (areaOptions.length && !areaId) setAreaId(String(areaOptions[0].id))
+  }, [areaOptions, areaId])
+
+  useEffect(() => {
+    if (classOptions.length) setClassId(String(classOptions[0].id))
+    else setClassId('')
+  }, [areaId, classOptions])
 
   useEffect(() => {
     if (classSections.length) setSectionId(String(classSections[0].id))
@@ -603,7 +662,14 @@ function StatusTab({ areas, classes, sections, canMark, canViewSummary }) {
       <Text style={styles.hint}>
         View submitted and approved attendance. Drafts remain editable under Mark Attendance.
       </Text>
-      <Picker label="Class" value={classId} options={classOptions} onChange={setClassId} />
+      <Picker label="Area" value={areaId} options={areaOptions} onChange={setAreaId} />
+      <Picker
+        label="Class"
+        value={classId}
+        options={classOptions}
+        onChange={setClassId}
+        disabled={!areaId}
+      />
       <Picker
         label="Section"
         value={sectionId}
@@ -650,6 +716,7 @@ function StatusTab({ areas, classes, sections, canMark, canViewSummary }) {
 }
 
 function SummaryTab({ areas, classes, sections }) {
+  const [areaId, setAreaId] = useState('')
   const [classId, setClassId] = useState('')
   const [sectionId, setSectionId] = useState('')
   const [from, setFrom] = useState(monthStartInputDate())
@@ -668,10 +735,15 @@ function SummaryTab({ areas, classes, sections }) {
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
 
-  const classOptions = useMemo(() => classesForPicker(areas, classes), [areas, classes])
+  const areaOptions = useMemo(() => areaOptionsForPicker(areas), [areas])
+  const classOptions = useMemo(() => classesForArea(areas, classes, areaId), [areas, classes, areaId])
   const filteredSections = useMemo(() => sectionsForClass(sections, classId || null), [sections, classId])
 
-  const canLoad = Boolean(sectionId || classId)
+  const canLoad = Boolean(sectionId || classId || areaId)
+
+  useEffect(() => {
+    if (areaOptions.length && !areaId) setAreaId(String(areaOptions[0].id))
+  }, [areaOptions, areaId])
 
   async function loadSummary() {
     if (!canLoad) {
@@ -685,6 +757,7 @@ function SummaryTab({ areas, classes, sections }) {
     setErr('')
     try {
       const params = {}
+      if (areaId) params.area_id = areaId
       if (classId) params.school_class_id = classId
       if (sectionId) params.section_id = sectionId
       if (from) params.from = from
@@ -716,6 +789,16 @@ function SummaryTab({ areas, classes, sections }) {
     <View>
       <Text style={styles.h2}>Attendance Summary</Text>
       <Picker
+        label="Area"
+        value={areaId}
+        options={areaOptions}
+        onChange={(v) => {
+          setAreaId(v)
+          setClassId('')
+          setSectionId('')
+        }}
+      />
+      <Picker
         label="Class"
         value={classId || 'all'}
         options={[{ id: 'all', name: 'All classes' }, ...classOptions]}
@@ -723,6 +806,7 @@ function SummaryTab({ areas, classes, sections }) {
           setClassId(v === 'all' ? '' : v)
           setSectionId('')
         }}
+        disabled={!areaId}
       />
       {classId ? (
         <Picker
@@ -742,7 +826,7 @@ function SummaryTab({ areas, classes, sections }) {
 
       {err ? <Text style={ui.err}>{err}</Text> : null}
       {loaded && mode === 'none' ? (
-        <EmptyNote text="Select a class for a cumulative summary, or select a section for per-student totals." />
+        <EmptyNote text="Select an area for a cumulative summary, or select a section for per-student totals." />
       ) : null}
 
       {loaded && mode === 'cumulative' ? (
