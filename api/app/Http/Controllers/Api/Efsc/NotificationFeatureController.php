@@ -11,7 +11,7 @@ class NotificationFeatureController extends Controller
 {
     public function index(Request $request)
     {
-        $this->authorizeManage($request);
+        abort_unless(app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'settings'), 403);
 
         return response()->json(
             NotificationFeature::query()->orderBy('module_code')->orderBy('name')->get()
@@ -20,7 +20,11 @@ class NotificationFeatureController extends Controller
 
     public function update(Request $request, NotificationFeature $notificationFeature)
     {
-        $this->authorizeManage($request);
+        $access = app(\App\Services\FeatureAccess::class);
+        abort_unless(
+            $access->canWrite($request->user(), 'settings') || $access->canWrite($request->user(), 'configuration'),
+            403
+        );
 
         $data = $request->validate([
             'is_active' => 'required|boolean',

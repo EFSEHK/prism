@@ -1,10 +1,12 @@
 import { computed } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useViewAsStore } from '../stores/viewAs'
+import { useModulesStore } from '../stores/modules'
 
 export function useRoles() {
   const auth = useAuthStore()
   const viewAs = useViewAsStore()
+  const modules = useModulesStore()
 
   const actualRoles = computed(() => (auth.user?.roles || []).map((r) => r.name))
 
@@ -28,15 +30,15 @@ export function useRoles() {
   )
 
   const canManageUsers = computed(() =>
-    roles.value.some((n) => ['superadmin', 'admin', 'computer_operator'].includes(n)),
+    modules.canReadModule('users', roles.value.some((n) => ['superadmin', 'admin', 'computer_operator'].includes(n))),
   )
 
   const canManageApps = computed(() =>
-    roles.value.some((n) => ['superadmin', 'developer'].includes(n)),
+    modules.canReadModule('apps', roles.value.some((n) => ['superadmin', 'developer'].includes(n))),
   )
 
   const canEditUsers = computed(() =>
-    roles.value.some((n) => ['superadmin', 'admin'].includes(n)),
+    modules.canWriteModule('users', roles.value.some((n) => ['superadmin', 'admin'].includes(n))),
   )
 
   const isSuperadmin = computed(() => roles.value.includes('superadmin'))

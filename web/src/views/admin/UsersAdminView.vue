@@ -6,7 +6,7 @@
         <h1>Users</h1>
         <p class="muted">Manage accounts and role assignments.</p>
       </div>
-      <button type="button" class="primary" @click="openCreate">Add user</button>
+      <button v-if="canEditUsers" type="button" class="primary" @click="openCreate">Add user</button>
     </div>
 
     <div v-if="err" class="error">{{ err }}</div>

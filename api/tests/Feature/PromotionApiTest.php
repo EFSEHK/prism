@@ -76,6 +76,7 @@ class PromotionApiTest extends TestCase
     public function test_promotion_dry_run_writes_nothing(): void
     {
         $roster = User::factory()->create();
+        $roster->syncRoles(['superadmin']);
         $roster->givePermissionTo('manage_student_roster');
         Sanctum::actingAs($roster);
 

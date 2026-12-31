@@ -12,7 +12,7 @@ class AuditLogController extends Controller
 {
     public function index(Request $request)
     {
-        abort_unless($request->user()->hasAnyRole(['superadmin', 'admin']), 403);
+        abort_unless(app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'audit'), 403);
 
         $filters = $request->validate([
             'date' => 'nullable|date',

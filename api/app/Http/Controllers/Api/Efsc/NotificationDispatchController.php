@@ -11,7 +11,11 @@ class NotificationDispatchController extends Controller
 {
     public function pending(Request $request)
     {
-        abort_unless($request->user()->can('approve_notification_dispatches'), 403);
+        abort_unless(
+            $request->user()->can('approve_notification_dispatches')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'approvals'),
+            403
+        );
 
         $items = NotificationDispatchRequest::query()
             ->where('status', 'pending_approval')

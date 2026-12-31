@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'dev.portal' => \App\Http\Middleware\EnsureDeveloperOrSuperadmin::class,
+            'feature.access' => \App\Http\Middleware\EnsureFeatureAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

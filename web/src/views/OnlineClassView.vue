@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Online classes</h1>
-    <p class="muted">Create meeting links for approval, or review pending submissions.</p>
+    <p class="muted">{{ canManage || canApprove ? 'Create meeting links for approval, or review pending submissions.' : 'View online class links.' }}</p>
 
     <div v-if="tabs.length" class="tabs">
       <button
@@ -101,18 +101,21 @@ import { ref, reactive, computed, watch, onMounted } from 'vue'
 import api from '../api/client'
 import { useAcademic } from '../composables/useAcademic'
 import { usePermissions } from '../composables/usePermissions'
+import { useModulesStore } from '../stores/modules'
 import { formatDate, paginated } from '../composables/format'
 
 const academic = useAcademic()
+const modules = useModulesStore()
 const { can } = usePermissions()
 
+const canView = computed(() => modules.canReadModule('online', false))
 const canManage = computed(() => can('manage_online_classes'))
 const canApprove = computed(() => can('approve_online_classes'))
 
 const tabs = computed(() => {
   const list = []
   if (canManage.value) list.push({ id: 'create', label: 'Create' })
-  if (canManage.value || canApprove.value) list.push({ id: 'list', label: 'Links' })
+  if (canView.value) list.push({ id: 'list', label: 'Links' })
   if (canApprove.value) list.push({ id: 'pending', label: 'Pending approval' })
   return list
 })

@@ -6,16 +6,16 @@
 
     <div class="card">
       <h2>School</h2>
-      <label>School name <input v-model="form.school_name" /></label>
-      <label>Address <textarea v-model="form.address" rows="3" /></label>
-      <label>Contact <input v-model="form.contact" /></label>
+      <label>School name <input v-model="form.school_name" :disabled="!canWrite" /></label>
+      <label>Address <textarea v-model="form.address" rows="3" :disabled="!canWrite" /></label>
+      <label>Contact <input v-model="form.contact" :disabled="!canWrite" /></label>
       <label>Attendance threshold %
-        <input v-model.number="form.attendance_threshold_percent" type="number" min="0" max="100" />
+        <input v-model.number="form.attendance_threshold_percent" type="number" min="0" max="100" :disabled="!canWrite" />
       </label>
       <label>Pass mark
-        <input v-model.number="form.pass_mark" type="number" min="0" max="100" />
+        <input v-model.number="form.pass_mark" type="number" min="0" max="100" :disabled="!canWrite" />
       </label>
-      <button type="button" class="primary" :disabled="saving" @click="save">
+      <button v-if="canWrite" type="button" class="primary" :disabled="saving" @click="save">
         {{ saving ? 'Saving…' : 'Save settings' }}
       </button>
       <p v-if="msg" class="ok">{{ msg }}</p>
@@ -35,7 +35,7 @@
           <input
             type="checkbox"
             :checked="feature.is_active"
-            :disabled="featureBusy === feature.id"
+            :disabled="!canWrite || featureBusy === feature.id"
             @change="toggle(feature, $event.target.checked)"
           />
           Active
@@ -46,9 +46,13 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import api from '../../api/client'
 import AdminBackNav from '../../components/AdminBackNav.vue'
+import { useModulesStore } from '../../stores/modules'
+
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('settings', false))
 
 const form = reactive({
   school_name: '',

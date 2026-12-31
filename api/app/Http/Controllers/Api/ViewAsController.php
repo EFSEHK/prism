@@ -30,17 +30,17 @@ class ViewAsController extends Controller
     {
         abort_unless($request->user()->hasAnyRole(self::PRIVILEGED), 403);
 
+        $access = app(\App\Services\FeatureAccess::class);
         $roles = Role::query()
             ->whereNotIn('name', self::BLOCKED_TARGETS)
             ->orderBy('name')
-            ->with('permissions:id,name')
             ->get(['id', 'name']);
 
         return response()->json(
             $roles->map(fn (Role $role) => [
                 'name' => $role->name,
                 'label' => self::LABELS[$role->name] ?? ucwords(str_replace('_', ' ', $role->name)),
-                'permissions' => $role->permissions->pluck('name')->values(),
+                'permissions' => $access->effectivePermissionNamesForRole($role->name),
             ])->values()
         );
     }

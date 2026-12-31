@@ -29,6 +29,16 @@ class ApplyViewAsRole
             return $next($request);
         }
 
+        // Keep the signed-in Super Admin identity for session endpoints so the
+        // View as dropdown can reload after a refresh.
+        $path = trim($request->path(), '/');
+        if (str_starts_with($path, 'api/')) {
+            $path = substr($path, 4);
+        }
+        if (in_array($path, ['view-as/roles', 'user'], true)) {
+            return $next($request);
+        }
+
         if (in_array($viewAs, self::BLOCKED_TARGETS, true)) {
             return $next($request);
         }

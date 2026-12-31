@@ -6,7 +6,7 @@
     <div v-if="msg" class="ok">{{ msg }}</div>
     <div v-if="err" class="error">{{ err }}</div>
 
-    <div class="card">
+    <div v-if="canWrite" class="card">
       <h2>Create broadcast</h2>
       <p class="muted small">General announcements require admin approval. Scoped and individual announcements require section head or admin approval.</p>
 
@@ -174,8 +174,11 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import api from '../api/client'
 import SearchableSelect from '../components/SearchableSelect.vue'
 import { useRoles } from '../composables/useRoles'
+import { useModulesStore } from '../stores/modules'
 
 const { canApprove } = useRoles()
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('notifications', false))
 
 const items = ref([])
 const pendingItems = ref([])

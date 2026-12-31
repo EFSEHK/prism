@@ -32,14 +32,14 @@ class UserController extends Controller
         abort_unless(AuthActor::canManageUsers(), 403);
 
         $user->load(['roles:id,name']);
-        $user->setRelation('permissions', $user->getAllPermissions());
+        app(\App\Services\FeatureAccess::class)->attachEffectivePermissions($user);
 
         return response()->json($user);
     }
 
     public function store(Request $request): JsonResponse
     {
-        abort_unless(AuthActor::canManageUsers(), 403);
+        abort_unless(AuthActor::canEditUsers(), 403);
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',

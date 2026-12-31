@@ -10,14 +10,18 @@ class SchoolSettingsController extends Controller
 {
     public function show(Request $request)
     {
-        $this->authorizeManage($request);
+        abort_unless(app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'settings'), 403);
 
         return response()->json(SchoolSetting::current());
     }
 
     public function update(Request $request)
     {
-        $this->authorizeManage($request);
+        $access = app(\App\Services\FeatureAccess::class);
+        abort_unless(
+            $access->canWrite($request->user(), 'settings') || $access->canWrite($request->user(), 'configuration'),
+            403
+        );
 
         $data = $request->validate([
             'school_name' => 'sometimes|nullable|string|max:255',

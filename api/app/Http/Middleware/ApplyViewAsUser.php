@@ -32,7 +32,7 @@ class ApplyViewAsUser
         abort_unless($targetUser, 404);
         abort_if($targetUser->hasAnyRole(self::BLOCKED_TARGETS), 403);
 
-        $targetUser->setRelation('permissions', $targetUser->getAllPermissions());
+        app(\App\Services\FeatureAccess::class)->attachEffectivePermissions($targetUser);
 
         app()->instance('auth.actor', $actor);
         $request->setUserResolver(fn () => $targetUser);

@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Marks</h1>
-    <p class="muted">Create assessments, enter marks, and verify submitted sheets.</p>
+    <p class="muted">{{ canEnter || canManageAssessments || canVerify ? 'Create assessments, enter marks, and verify submitted sheets.' : 'View assessments and mark sheets.' }}</p>
 
     <div v-if="tabs.length" class="tabs">
       <button
@@ -61,7 +61,7 @@
             <option v-for="s in academic.subjects" :key="s.id" :value="s.id">{{ s.name }}</option>
           </select>
         </label>
-        <button type="button" class="secondary" :disabled="saving" @click="openOrCreateSheet">Open / create sheet</button>
+        <button v-if="canEnter" type="button" class="secondary" :disabled="saving" @click="openOrCreateSheet">Open / create sheet</button>
       </div>
       <p v-if="loading">Loading…</p>
       <div v-for="m in sheets" :key="m.id" class="item">
@@ -70,7 +70,7 @@
         <span class="muted"> · {{ m.study_group?.name }}</span>
         <button type="button" class="secondary small" @click="openSheet(m)">Entries</button>
         <button
-          v-if="m.status === 'verified'"
+          v-if="canEnter && m.status === 'verified'"
           type="button"
           class="primary small"
           @click="notify(m.id)"
@@ -96,9 +96,9 @@
       <h2>Entries — {{ activeSheet.subject?.name }} / {{ activeSheet.assessment?.name }}</h2>
       <div v-for="s in roster" :key="s.id" class="row-student">
         <span>{{ s.first_name }} {{ s.last_name }}</span>
-        <input v-model="entries[s.id].marks" placeholder="Marks" style="width: 60px" />
-        <input v-model="entries[s.id].max" placeholder="Max" style="width: 60px" />
-        <input v-model="entries[s.id].grade" placeholder="Grade" style="width: 50px" />
+        <input v-model="entries[s.id].marks" placeholder="Marks" style="width: 60px" :disabled="!canEnter || activeSheet.status === 'verified'" />
+        <input v-model="entries[s.id].max" placeholder="Max" style="width: 60px" :disabled="!canEnter || activeSheet.status === 'verified'" />
+        <input v-model="entries[s.id].grade" placeholder="Grade" style="width: 50px" :disabled="!canEnter || activeSheet.status === 'verified'" />
       </div>
       <button
         v-if="canEnter && activeSheet.status !== 'verified'"

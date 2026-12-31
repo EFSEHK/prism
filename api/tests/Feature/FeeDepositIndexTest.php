@@ -101,6 +101,15 @@ class FeeDepositIndexTest extends TestCase
         ]);
         $this->child->update(['section_id' => $section->id, 'is_active' => true]);
 
+        \App\Models\ModuleSetting::query()->create([
+            'module_id' => 'fees',
+            'status' => 'live',
+            'visible_roles' => ['superadmin', 'teacher'],
+            'role_access' => [
+                'superadmin' => 'write',
+                'teacher' => 'read',
+            ],
+        ]);
         $teacher = $this->userWithRole('teacher');
         $teacher->givePermissionTo('view_fee_accounting');
         Sanctum::actingAs($teacher);

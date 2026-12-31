@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Timetable & datesheet</h1>
-    <p class="muted">Manage weekly slots and exam datesheet entries.</p>
+    <p class="muted">{{ canWrite ? 'Manage weekly slots and exam datesheet entries.' : 'View weekly slots and exam datesheet entries.' }}</p>
 
     <div class="tabs">
       <button type="button" :class="{ active: tab === 'slots' }" @click="tab = 'slots'">Weekly slots</button>
@@ -12,6 +12,7 @@
     <div v-if="err" class="error">{{ err }}</div>
 
     <section v-if="tab === 'slots'" class="card">
+      <template v-if="canWrite">
       <h2>Add timetable slot</h2>
       <label>Study group
         <select v-model="academic.studyGroupId">
@@ -33,6 +34,7 @@
       <label>End <input v-model="slot.end_time" type="time" /></label>
       <label>Room <input v-model="slot.room" /></label>
       <button type="button" class="primary" :disabled="saving" @click="addSlot">Add slot</button>
+      </template>
 
       <h2 class="mt">Existing slots</h2>
       <p v-if="slotsLoading">Loading…</p>
@@ -46,6 +48,7 @@
     </section>
 
     <section v-if="tab === 'datesheet'" class="card">
+      <template v-if="canWrite">
       <h2>Add datesheet entry</h2>
       <label>Title <input v-model="exam.title" /></label>
       <label>Exam date <input v-model="exam.exam_date" type="date" /></label>
@@ -64,6 +67,7 @@
       <label>Notes <input v-model="exam.notes" /></label>
       <label><input v-model="exam.notify_parents" type="checkbox" /> Notify parents (approval)</label>
       <button type="button" class="primary" :disabled="saving" @click="addExam">Add exam</button>
+      </template>
 
       <h2 class="mt">Upcoming datesheet</h2>
       <p v-if="examLoading">Loading…</p>
@@ -79,12 +83,15 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch, onMounted } from 'vue'
+import { computed, reactive, ref, watch, onMounted } from 'vue'
 import api from '../api/client'
 import { useAcademic } from '../composables/useAcademic'
+import { useModulesStore } from '../stores/modules'
 import { formatDate, paginated } from '../composables/format'
 
 const academic = useAcademic()
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('timetable', false))
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const tab = ref('slots')
 const slot = reactive({ day_of_week: 1, start_time: '09:00', end_time: '09:45', room: '', subject_id: '' })

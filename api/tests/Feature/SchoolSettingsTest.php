@@ -71,7 +71,15 @@ class SchoolSettingsTest extends TestCase
         Sanctum::actingAs($teacher);
         $this->putJson('/api/efsc/school-settings', ['school_name' => 'Nope'])->assertForbidden();
 
-        $teacher->givePermissionTo('manage_academic_structure');
+        \App\Models\ModuleSetting::query()->create([
+            'module_id' => 'configuration',
+            'status' => 'live',
+            'visible_roles' => ['superadmin', 'teacher'],
+            'role_access' => [
+                'superadmin' => 'write',
+                'teacher' => 'write',
+            ],
+        ]);
         Sanctum::actingAs($teacher->fresh());
 
         $this->putJson('/api/efsc/school-settings', [

@@ -15,7 +15,10 @@ class TimetableController extends Controller
     public function slotsIndex(Request $request)
     {
         abort_unless(
-            $request->user()->can('manage_timetable') || $request->user()->can('view_parent_dashboard') || $request->user()->can('view_student_dashboard'),
+            $request->user()->can('manage_timetable')
+                || $request->user()->can('view_parent_dashboard')
+                || $request->user()->can('view_student_dashboard')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'timetable'),
             403
         );
 
@@ -79,7 +82,10 @@ class TimetableController extends Controller
     public function datesheetIndex(Request $request)
     {
         abort_unless(
-            $request->user()->can('manage_timetable') || $request->user()->can('view_parent_dashboard') || $request->user()->can('view_student_dashboard'),
+            $request->user()->can('manage_timetable')
+                || $request->user()->can('view_parent_dashboard')
+                || $request->user()->can('view_student_dashboard')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'timetable'),
             403
         );
 

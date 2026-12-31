@@ -17,10 +17,10 @@ class HomeworkController extends Controller
         $isLearner = $user->hasAnyRole(['parent', 'student']);
 
         if ($isLearner) {
-            abort_unless($user->can('view_own_homework'), 403);
+            abort_unless($user->can('view_own_homework') || app(\App\Services\FeatureAccess::class)->canRead($user, 'homework'), 403);
         } else {
             abort_unless(
-                $user->can('post_homework') || $user->can('approve_homework'),
+                $user->can('post_homework') || $user->can('approve_homework') || app(\App\Services\FeatureAccess::class)->canRead($user, 'homework'),
                 403
             );
         }

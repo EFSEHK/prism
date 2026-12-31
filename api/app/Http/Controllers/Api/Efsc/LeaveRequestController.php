@@ -13,8 +13,9 @@ class LeaveRequestController extends Controller
     public function index(Request $request)
     {
         if ($request->user()->hasRole('parent')) {
+            abort_unless(app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'leave'), 403);
             $q = LeaveRequest::query()->where('parent_user_id', $request->user()->id);
-        } elseif ($request->user()->can('manage_leave_requests')) {
+        } elseif ($request->user()->can('manage_leave_requests') || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'leave')) {
             $q = LeaveRequest::query();
         } else {
             abort(403);
@@ -31,7 +32,10 @@ class LeaveRequestController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless($request->user()->hasRole('parent'), 403);
+        abort_unless(
+            $request->user()->hasRole('parent') && app(\App\Services\FeatureAccess::class)->canWrite($request->user(), 'leave'),
+            403
+        );
 
         $data = $request->validate([
             'student_id' => 'required|exists:students,id',

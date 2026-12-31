@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\Efsc\LeaveRequestController;
 use App\Http\Controllers\Api\Efsc\MarkSheetController;
 use App\Http\Controllers\Api\Efsc\ModuleAppsController;
 use App\Http\Controllers\Api\Efsc\ModuleCatalogController;
+use App\Http\Controllers\Api\Efsc\PermissionsMatrixController;
 use App\Http\Controllers\Api\Efsc\AuditLogController;
 use App\Http\Controllers\Api\Efsc\NotificationDispatchController;
 use App\Http\Controllers\Api\Efsc\ParentStudentLinkController;
@@ -49,11 +50,11 @@ Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/change-password', [AuthController::class, 'changePassword'])->middleware('throttle:change-password');
 
-Route::middleware([LogAllRequests::class, 'auth:sanctum', EnsureUserEnabled::class, CheckInactivity::class, ApplyViewAsUser::class, ApplyViewAsRole::class])->group(function () {
+Route::middleware([LogAllRequests::class, 'auth:sanctum', EnsureUserEnabled::class, CheckInactivity::class, ApplyViewAsUser::class, ApplyViewAsRole::class, 'feature.access'])->group(function () {
     Route::get('/view-as/roles', [ViewAsController::class, 'roles']);
     Route::get('/user', function (Request $request) {
         $user = $request->user()->load(['roles:id,name']);
-        $user->setRelation('permissions', $user->getAllPermissions());
+        app(\App\Services\FeatureAccess::class)->attachEffectivePermissions($user);
 
         return response()->json($user);
     });
@@ -89,6 +90,8 @@ Route::middleware([LogAllRequests::class, 'auth:sanctum', EnsureUserEnabled::cla
         Route::get('modules', [ModuleCatalogController::class, 'index']);
         Route::get('apps', [ModuleAppsController::class, 'index']);
         Route::put('apps', [ModuleAppsController::class, 'update']);
+        Route::get('permissions-matrix', [PermissionsMatrixController::class, 'show']);
+        Route::put('permissions-matrix', [PermissionsMatrixController::class, 'update']);
 
         Route::get('academic/years', [AcademicController::class, 'yearsIndex']);
         Route::post('academic/years', [AcademicController::class, 'storeYear']);

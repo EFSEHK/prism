@@ -42,6 +42,21 @@ export const useModulesStore = defineStore('modules', () => {
     return hasModule(id)
   }
 
+  function accessFor(id) {
+    return moduleById(id)?.access || (hasModule(id) ? 'read' : 'none')
+  }
+
+  function canReadModule(id, fallback = false) {
+    if (!loaded.value) return fallback
+    const access = accessFor(id)
+    return access === 'read' || access === 'write'
+  }
+
+  function canWriteModule(id, fallback = false) {
+    if (!loaded.value) return fallback
+    return accessFor(id) === 'write'
+  }
+
   function moduleStatus(idOrModule) {
     const m = typeof idOrModule === 'string' ? moduleById(idOrModule) : idOrModule
     if (!m) return 'disabled'
@@ -87,6 +102,9 @@ export const useModulesStore = defineStore('modules', () => {
     moduleById,
     hasModule,
     canAccessModule,
+    accessFor,
+    canReadModule,
+    canWriteModule,
     moduleStatus,
     clear,
     fetchModules,

@@ -18,7 +18,7 @@
     </div>
 
     <!-- Mark Attendance -->
-    <section v-if="tabs.length && activeTab === 'mark'" class="card">
+    <section v-if="canMark && activeTab === 'mark'" class="card">
       <h2>Mark Attendance</h2>
       <div class="enroll-filters">
         <div class="field picker-field">

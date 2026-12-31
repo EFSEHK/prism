@@ -101,7 +101,7 @@ class AuthController extends Controller
             event(new \Illuminate\Auth\Events\Login('web', $user, false));
 
             $user->load(['roles:id,name']);
-            $user->setRelation('permissions', $user->getAllPermissions());
+            app(\App\Services\FeatureAccess::class)->attachEffectivePermissions($user);
 
             return response()->json([
                 'access_token' => $token->plainTextToken,

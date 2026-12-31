@@ -16,7 +16,11 @@ class StaffAssignmentController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        abort_unless($request->user()->can('manage_academic_structure'), 403);
+        abort_unless(
+            $request->user()->can('manage_academic_structure')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'configuration'),
+            403
+        );
 
         $data = $request->validate([
             'user_id' => 'nullable|exists:users,id',

@@ -42,7 +42,7 @@ class ReportApiTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['teacher', 'accountant', 'admin'] as $role) {
+        foreach (['teacher', 'accountant', 'admin', 'parent'] as $role) {
             Role::findOrCreate($role, 'web');
         }
         foreach (['view_attendance_reports', 'view_marks_reports', 'view_fee_accounting'] as $permission) {
@@ -86,9 +86,9 @@ class ReportApiTest extends TestCase
 
     public function test_reports_are_permission_gated(): void
     {
-        $teacher = User::factory()->create();
-        $teacher->syncRoles(['teacher']);
-        Sanctum::actingAs($teacher);
+        $parent = User::factory()->create();
+        $parent->syncRoles(['parent']);
+        Sanctum::actingAs($parent);
 
         $this->getJson('/api/efsc/reports/attendance-below-threshold')->assertForbidden();
         $this->getJson('/api/efsc/reports/class-result')->assertForbidden();

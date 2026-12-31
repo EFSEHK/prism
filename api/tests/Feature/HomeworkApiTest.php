@@ -33,6 +33,7 @@ class HomeworkApiTest extends TestCase
             'parent',
             'student',
             'admin',
+            'accountant',
         ] as $role) {
             Role::findOrCreate($role, 'web');
         }
@@ -238,9 +239,9 @@ class HomeworkApiTest extends TestCase
         $this->assertSame(['Pending one'], $titles);
     }
 
-    public function test_admin_without_homework_perms_cannot_list(): void
+    public function test_role_without_homework_access_cannot_list(): void
     {
-        Sanctum::actingAs($this->userWithRole('admin'));
+        Sanctum::actingAs($this->userWithRole('accountant'));
 
         $this->getJson('/api/efsc/homework')->assertForbidden();
     }

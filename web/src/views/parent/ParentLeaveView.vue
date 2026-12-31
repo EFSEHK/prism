@@ -2,7 +2,7 @@
   <div>
     <h1>Leave requests</h1>
     <p v-if="child" class="muted">For {{ childName(child) }}</p>
-    <div class="card">
+    <div v-if="canWrite" class="card">
       <h2>New request</h2>
       <label>Start date <input v-model="startDate" type="date" /></label>
       <label>End date <input v-model="endDate" type="date" /></label>
@@ -30,9 +30,12 @@ import { ref, computed } from 'vue'
 import api from '../../api/client'
 import { useParentStore } from '../../stores/parent'
 import { useParentList } from '../../composables/useParentList'
+import { useModulesStore } from '../../stores/modules'
 import { childName, formatDate } from '../../composables/format'
 
 const parent = useParentStore()
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('leave', false))
 const child = computed(() => parent.selectedChild)
 const { items, loading, err, load } = useParentList('/efsc/leave-requests')
 

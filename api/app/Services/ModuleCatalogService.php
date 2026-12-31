@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\ModuleSetting;
 use App\Models\User;
+use App\Support\FeaturePermissionMap;
 use Illuminate\Support\Collection;
+use Spatie\Permission\Models\Role;
 
 /**
  * Single source of truth for Prism staff/learner module nav enablement.
@@ -13,6 +15,14 @@ use Illuminate\Support\Collection;
 class ModuleCatalogService
 {
     public const STATUSES = ['live', 'coming_soon', 'disabled'];
+
+    public const ACCESS_NONE = FeaturePermissionMap::NONE;
+
+    public const ACCESS_READ = FeaturePermissionMap::READ;
+
+    public const ACCESS_WRITE = FeaturePermissionMap::WRITE;
+
+    public const ACCESS_LEVELS = FeaturePermissionMap::LEVELS;
 
     private const STAFF_ROLES = [
         'superadmin',
@@ -120,6 +130,39 @@ class ModuleCatalogService
         'accountant',
         'parent',
         'student',
+        'guest',
+    ];
+
+    private const ROLE_ORDER = [
+        'superadmin',
+        'admin',
+        'developer',
+        'principal',
+        'vice_principal',
+        'section_head',
+        'class_incharge',
+        'teacher',
+        'computer_operator',
+        'accountant',
+        'parent',
+        'student',
+        'guest',
+    ];
+
+    private const ROLE_LABELS = [
+        'superadmin' => 'Super Admin',
+        'admin' => 'Admin',
+        'developer' => 'Developer',
+        'principal' => 'Principal',
+        'vice_principal' => 'Vice Principal',
+        'section_head' => 'Section Head',
+        'class_incharge' => 'Class Incharge',
+        'teacher' => 'Teacher',
+        'computer_operator' => 'Computer Operator',
+        'accountant' => 'Accountant',
+        'parent' => 'Parent',
+        'student' => 'Student',
+        'guest' => 'Guest',
     ];
 
     /** @var Collection<string, ModuleSetting>|null */
@@ -191,9 +234,11 @@ class ModuleCatalogService
                 'route_web' => $resolved['route_web'],
                 'route_mobile' => $resolved['route_mobile'],
                 'visible_roles' => $resolved['visible_roles'],
+                'role_access' => $resolved['role_access'],
                 'default_status' => $this->defaultStatus($definition),
                 'default_visible_roles' => $definition['visible_roles'],
                 'locked_roles' => $definition['locked_roles'] ?? [],
+                'read_only' => (bool) ($definition['read_only'] ?? false),
                 'editable' => (bool) ($definition['editable'] ?? true),
             ];
         }
@@ -227,11 +272,26 @@ class ModuleCatalogService
             }
             $roles = $this->normalizeRoles($roles, $definition['locked_roles'] ?? []);
 
+            $resolved = $this->resolveDefinition($definition);
+            $roleAccess = $resolved['role_access'];
+            foreach ($this->matrixRoles() as $role) {
+                if (in_array($role, $roles, true)) {
+                    if (($roleAccess[$role] ?? self::ACCESS_NONE) === self::ACCESS_NONE) {
+                        $roleAccess[$role] = $this->defaultAccessWhenVisible($definition, $role);
+                    }
+                } else {
+                    $roleAccess[$role] = self::ACCESS_NONE;
+                }
+            }
+            $roleAccess = $this->normalizeRoleAccess($roleAccess, $definition);
+            $roles = $this->visibleRolesFromAccess($roleAccess, $definition['locked_roles'] ?? []);
+
             ModuleSetting::query()->updateOrCreate(
                 ['module_id' => $id],
                 [
                     'status' => $status,
                     'visible_roles' => $roles,
+                    'role_access' => $roleAccess,
                 ]
             );
         }
@@ -247,6 +307,187 @@ class ModuleCatalogService
     public function assignableRoles(): array
     {
         return self::ALL_ROLES;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function matrixRoles(): array
+    {
+        $existing = [];
+        try {
+            $existing = Role::query()->pluck('name')->map(fn ($name) => strtolower((string) $name))->all();
+        } catch (\Throwable) {
+            $existing = self::ALL_ROLES;
+        }
+
+        $ordered = [];
+        foreach (self::ROLE_ORDER as $role) {
+            if (in_array($role, $existing, true) || in_array($role, self::ALL_ROLES, true)) {
+                $ordered[] = $role;
+            }
+        }
+        foreach ($existing as $role) {
+            if (! in_array($role, $ordered, true)) {
+                $ordered[] = $role;
+            }
+        }
+
+        return $ordered;
+    }
+
+    public function roleLabel(string $role): string
+    {
+        return self::ROLE_LABELS[$role] ?? ucwords(str_replace('_', ' ', $role));
+    }
+
+    /**
+     * @return array{
+     *   roles: list<array{name: string, label: string}>,
+     *   features: list<array<string, mixed>>,
+     *   access: array<string, array<string, string>>
+     * }
+     */
+    public function permissionsMatrix(): array
+    {
+        $roles = array_map(fn (string $name) => [
+            'name' => $name,
+            'label' => $this->roleLabel($name),
+        ], $this->matrixRoles());
+
+        $features = [];
+        $access = [];
+        foreach ($this->definitions() as $definition) {
+            $resolved = $this->resolveDefinition($definition);
+            $features[] = [
+                'id' => $resolved['id'],
+                'label' => $resolved['label'],
+                'read_only' => (bool) ($definition['read_only'] ?? false),
+                'editable' => (bool) ($definition['editable'] ?? true),
+                'locked_roles' => $definition['locked_roles'] ?? [],
+            ];
+            $access[$resolved['id']] = $resolved['role_access'];
+        }
+
+        return [
+            'roles' => $roles,
+            'features' => $features,
+            'access' => $access,
+        ];
+    }
+
+    /**
+     * @param  array<string, array<string, string>>  $access
+     * @return array<string, mixed>
+     */
+    public function syncPermissionsMatrix(array $access): array
+    {
+        $byId = collect($this->definitions())->keyBy('id');
+
+        foreach ($access as $moduleId => $roleMap) {
+            if (! is_string($moduleId) || ! is_array($roleMap)) {
+                continue;
+            }
+            $definition = $byId->get($moduleId);
+            if (! $definition || ($definition['editable'] ?? true) === false) {
+                continue;
+            }
+
+            $resolved = $this->resolveDefinition($definition);
+            $roleAccess = $this->normalizeRoleAccess($roleMap, $definition);
+            $visible = $this->visibleRolesFromAccess($roleAccess, $definition['locked_roles'] ?? []);
+
+            ModuleSetting::query()->updateOrCreate(
+                ['module_id' => $moduleId],
+                [
+                    'status' => $resolved['status'],
+                    'visible_roles' => $visible,
+                    'role_access' => $roleAccess,
+                ]
+            );
+        }
+
+        $this->settingsById = null;
+
+        return $this->permissionsMatrix();
+    }
+
+    public function accessForUser(User $user, string $moduleId): string
+    {
+        $roles = $user->getRoleNames()
+            ->map(fn (string $name) => strtolower($name))
+            ->values()
+            ->all();
+
+        return $this->accessForRoles($roles, $moduleId);
+    }
+
+    /**
+     * @param  list<string>|string  $rolesOrModule
+     */
+    public function accessForRole(string $role, string $moduleId): string
+    {
+        return $this->accessForRoles([strtolower($role)], $moduleId);
+    }
+
+    /**
+     * @param  list<string>  $roles
+     * @param  array<string, mixed>|string  $resolvedOrId
+     */
+    public function accessForRoles(array $roles, array|string $resolvedOrId): string
+    {
+        $resolved = is_array($resolvedOrId)
+            ? $resolvedOrId
+            : $this->resolvedById($resolvedOrId);
+
+        if ($resolved === null) {
+            return self::ACCESS_NONE;
+        }
+
+        if (($resolved['status'] ?? null) === 'disabled') {
+            return self::ACCESS_NONE;
+        }
+
+        $highest = self::ACCESS_NONE;
+        $roleAccess = $resolved['role_access'] ?? [];
+        foreach ($roles as $role) {
+            $level = $roleAccess[strtolower($role)] ?? self::ACCESS_NONE;
+            $highest = FeaturePermissionMap::highest($highest, $level);
+        }
+
+        if (! empty($resolved['read_only']) && $highest === self::ACCESS_WRITE) {
+            return self::ACCESS_READ;
+        }
+
+        return $highest;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function resolvedById(string $moduleId): ?array
+    {
+        foreach ($this->definitions() as $definition) {
+            if ($definition['id'] === $moduleId) {
+                return $this->resolveDefinition($definition);
+            }
+        }
+
+        if ($moduleId === 'dashboard') {
+            return $this->resolveDefinition([
+                'id' => 'dashboard',
+                'label' => 'Dashboard',
+                'platforms' => ['web', 'mobile'],
+                'route_web' => '/dashboard',
+                'route_mobile' => 'dashboard',
+                'coming_soon' => false,
+                'visible_roles' => self::LEARNER_ROLES,
+                'editable' => false,
+                'read_only' => true,
+            ]);
+        }
+
+        return null;
     }
 
     /**
@@ -266,7 +507,7 @@ class ModuleCatalogService
                 continue;
             }
 
-            $enabled[] = $this->toModulePayload($resolved);
+            $enabled[] = $this->toModulePayload($resolved, $this->accessForRoles($roles, $resolved));
         }
 
         return $enabled;
@@ -289,9 +530,11 @@ class ModuleCatalogService
             'coming_soon' => false,
             'visible_roles' => self::LEARNER_ROLES,
             'editable' => false,
+            'read_only' => true,
+            'write_roles' => [],
         ]);
 
-        $modules = [$this->toModulePayload($dashboard)];
+        $modules = [$this->toModulePayload($dashboard, $this->accessForRoles($roles, $dashboard))];
 
         foreach (self::LEARNER_MODULE_IDS as $id) {
             $definition = $byId->get($id);
@@ -302,10 +545,11 @@ class ModuleCatalogService
             if ($resolved['status'] === 'disabled') {
                 continue;
             }
-            if (! $this->hasAnyRole($roles, $resolved['visible_roles'])) {
+            $access = $this->accessForRoles($roles, $resolved);
+            if ($access === self::ACCESS_NONE) {
                 continue;
             }
-            $modules[] = $this->toModulePayload($resolved);
+            $modules[] = $this->toModulePayload($resolved, $access);
         }
 
         return $modules;
@@ -324,7 +568,7 @@ class ModuleCatalogService
      *   route_mobile: string|null
      * }
      */
-    private function toModulePayload(array $definition): array
+    private function toModulePayload(array $definition, string $access = self::ACCESS_READ): array
     {
         $status = $definition['status'] ?? $this->defaultStatus($definition);
         if (! in_array($status, self::STATUSES, true)) {
@@ -340,6 +584,7 @@ class ModuleCatalogService
             'platforms' => $definition['platforms'],
             'route_web' => $definition['route_web'],
             'route_mobile' => $definition['route_mobile'],
+            'access' => $access,
         ];
     }
 
@@ -355,15 +600,21 @@ class ModuleCatalogService
             $status = $this->defaultStatus($definition);
         }
 
-        $roles = $setting?->visible_roles;
-        if (! is_array($roles)) {
-            $roles = $definition['visible_roles'];
+        $visible = $setting?->visible_roles;
+        if (! is_array($visible)) {
+            $visible = $definition['visible_roles'];
         }
-        $roles = $this->normalizeRoles($roles, $definition['locked_roles'] ?? []);
+        $visible = $this->normalizeRoles($visible, $definition['locked_roles'] ?? []);
+
+        $storedAccess = $setting?->role_access;
+        $roleAccess = is_array($storedAccess)
+            ? $this->normalizeRoleAccess($storedAccess, $definition)
+            : $this->defaultRoleAccess($definition, $visible);
 
         $definition['status'] = $status;
         $definition['coming_soon'] = $status === 'coming_soon';
-        $definition['visible_roles'] = $roles;
+        $definition['role_access'] = $roleAccess;
+        $definition['visible_roles'] = $this->visibleRolesFromAccess($roleAccess, $definition['locked_roles'] ?? []);
 
         return $definition;
     }
@@ -374,15 +625,7 @@ class ModuleCatalogService
      */
     private function isAllowed(User $user, array $roles, array $resolved): bool
     {
-        if (! $this->hasAnyRole($roles, $resolved['visible_roles'])) {
-            return false;
-        }
-
-        if (isset($resolved['gate']) && is_callable($resolved['gate'])) {
-            return (bool) ($resolved['gate'])($user, $roles, $resolved['visible_roles']);
-        }
-
-        return true;
+        return $this->accessForRoles($roles, $resolved) !== self::ACCESS_NONE;
     }
 
     /**
@@ -465,9 +708,11 @@ class ModuleCatalogService
                 'route_web' => '/home',
                 'route_mobile' => 'dashboard',
                 'coming_soon' => false,
-                'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, 'developer', 'accountant', ...self::LEARNER_ROLES])),
+                'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, 'developer', 'accountant', ...self::LEARNER_ROLES, 'guest'])),
                 'locked_roles' => [],
                 'editable' => false,
+                'read_only' => true,
+                'write_roles' => [],
                 'gate' => fn (User $user, array $roles, array $allowed): bool => true,
             ],
             [
@@ -479,6 +724,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => self::MANAGE_USERS_ROLES,
                 'locked_roles' => ['superadmin'],
+                'write_roles' => ['superadmin', 'admin'],
             ],
             [
                 'id' => 'configuration',
@@ -489,9 +735,10 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => $configRoles,
                 'locked_roles' => ['superadmin'],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
                 'gate' => function (User $user, array $roles, array $allowed): bool {
-                    return $user->can('manage_academic_structure')
-                        || $user->can('manage_student_roster')
+                    return $this->rolesHavePermission($roles, 'manage_academic_structure')
+                        || $this->rolesHavePermission($roles, 'manage_student_roster')
                         || $this->hasAnyRole($roles, $allowed);
                 },
             ],
@@ -505,6 +752,7 @@ class ModuleCatalogService
                 'visible_roles' => ['superadmin'],
                 'locked_roles' => ['superadmin'],
                 'editable' => false,
+                'write_roles' => ['superadmin'],
             ],
             [
                 'id' => 'apps',
@@ -516,6 +764,7 @@ class ModuleCatalogService
                 'visible_roles' => ['superadmin', 'developer'],
                 'locked_roles' => ['superadmin', 'developer'],
                 'editable' => false,
+                'write_roles' => ['superadmin', 'developer'],
             ],
             [
                 'id' => 'aims-import',
@@ -526,8 +775,9 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => self::AIMS_IMPORT_ROLES,
                 'locked_roles' => ['superadmin'],
+                'write_roles' => self::AIMS_IMPORT_ROLES,
                 'gate' => function (User $user, array $roles, array $allowed): bool {
-                    return $user->can('import_aims_data')
+                    return $this->rolesHavePermission($roles, 'import_aims_data')
                         || $this->hasAnyRole($roles, $allowed);
                 },
             ],
@@ -540,6 +790,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => self::APPROVE_ROLES,
                 'locked_roles' => ['superadmin'],
+                'write_roles' => ['superadmin', 'admin'],
             ],
             [
                 'id' => 'attendance',
@@ -550,6 +801,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'marks',
@@ -560,6 +812,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'homework',
@@ -570,6 +823,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'timetable',
@@ -580,6 +834,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::TIMETABLE_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'online',
@@ -590,6 +845,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::STAFF_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'fees',
@@ -600,6 +856,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::FEES_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'reports',
@@ -621,10 +878,12 @@ class ModuleCatalogService
                     'computer_operator',
                 ],
                 'locked_roles' => ['superadmin'],
+                'read_only' => true,
+                'write_roles' => [],
                 'gate' => function (User $user, array $roles, array $allowed): bool {
-                    return $user->can('view_attendance_reports')
-                        || $user->can('view_marks_reports')
-                        || $user->can('view_fee_accounting');
+                    return $this->rolesHavePermission($roles, 'view_attendance_reports')
+                        || $this->rolesHavePermission($roles, 'view_marks_reports')
+                        || $this->rolesHavePermission($roles, 'view_fee_accounting');
                 },
             ],
             [
@@ -636,8 +895,9 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => ['superadmin', 'admin', 'developer', 'computer_operator'],
                 'locked_roles' => ['superadmin'],
+                'write_roles' => ['superadmin', 'admin'],
                 'gate' => function (User $user, array $roles, array $allowed): bool {
-                    return $user->can('manage_academic_structure')
+                    return $this->rolesHavePermission($roles, 'manage_academic_structure')
                         || $this->hasAnyRole($roles, ['superadmin', 'admin']);
                 },
             ],
@@ -651,6 +911,8 @@ class ModuleCatalogService
                 'visible_roles' => ['superadmin', 'admin'],
                 'locked_roles' => ['superadmin', 'admin'],
                 'editable' => false,
+                'read_only' => true,
+                'write_roles' => [],
             ],
             [
                 'id' => 'notifications',
@@ -661,6 +923,7 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::BROADCAST_ROLES, ...self::LEARNER_ROLES])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer'],
             ],
             [
                 'id' => 'leave',
@@ -671,8 +934,122 @@ class ModuleCatalogService
                 'coming_soon' => false,
                 'visible_roles' => array_values(array_unique([...self::LEAVE_ROLES, 'student'])),
                 'locked_roles' => [],
+                'write_roles' => ['superadmin', 'admin', 'developer', 'parent'],
             ],
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  list<string>  $visible
+     * @return array<string, string>
+     */
+    private function defaultRoleAccess(array $definition, array $visible): array
+    {
+        $access = [];
+        foreach ($this->matrixRoles() as $role) {
+            $access[$role] = $this->computeDefaultAccess($definition, $role, $visible);
+        }
+
+        return $this->normalizeRoleAccess($access, $definition);
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @param  list<string>  $visible
+     */
+    private function computeDefaultAccess(array $definition, string $role, array $visible): string
+    {
+        $role = strtolower($role);
+        if ($role === 'superadmin') {
+            return $this->maxAccess($definition);
+        }
+
+        $locked = $definition['locked_roles'] ?? [];
+        if (! in_array($role, $visible, true) && ! in_array($role, $locked, true)) {
+            return self::ACCESS_NONE;
+        }
+
+        return $this->defaultAccessWhenVisible($definition, $role);
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     */
+    private function defaultAccessWhenVisible(array $definition, string $role): string
+    {
+        if (! empty($definition['read_only'])) {
+            return self::ACCESS_READ;
+        }
+        if ($role === 'superadmin' || in_array($role, $definition['write_roles'] ?? [], true)) {
+            return self::ACCESS_WRITE;
+        }
+
+        if ($this->roleHasWritePermissionForModule($role, (string) $definition['id'])) {
+            return self::ACCESS_WRITE;
+        }
+
+        return self::ACCESS_READ;
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     */
+    private function maxAccess(array $definition): string
+    {
+        return ! empty($definition['read_only']) ? self::ACCESS_READ : self::ACCESS_WRITE;
+    }
+
+    /**
+     * @param  array<string, mixed>  $access
+     * @param  array<string, mixed>  $definition
+     * @return array<string, string>
+     */
+    private function normalizeRoleAccess(array $access, array $definition): array
+    {
+        $normalized = [];
+        $editable = (bool) ($definition['editable'] ?? true);
+        $visible = $definition['visible_roles'] ?? [];
+
+        foreach ($this->matrixRoles() as $role) {
+            $level = $access[$role] ?? null;
+            if (! is_string($level) || ! in_array($level, self::ACCESS_LEVELS, true)) {
+                $level = $this->computeDefaultAccess($definition, $role, is_array($visible) ? $visible : []);
+            }
+
+            if (! empty($definition['read_only']) && $level === self::ACCESS_WRITE) {
+                $level = self::ACCESS_READ;
+            }
+
+            if ($role === 'superadmin') {
+                $level = $this->maxAccess($definition);
+            } elseif (! $editable) {
+                $level = $this->computeDefaultAccess($definition, $role, is_array($visible) ? $visible : []);
+            } elseif (in_array($role, $definition['locked_roles'] ?? [], true) && $level === self::ACCESS_NONE) {
+                $level = $this->defaultAccessWhenVisible($definition, $role);
+            }
+
+            $normalized[$role] = $level;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  array<string, string>  $roleAccess
+     * @param  list<string>  $locked
+     * @return list<string>
+     */
+    private function visibleRolesFromAccess(array $roleAccess, array $locked): array
+    {
+        $roles = [];
+        foreach ($roleAccess as $role => $level) {
+            if ($level !== self::ACCESS_NONE) {
+                $roles[] = $role;
+            }
+        }
+
+        return $this->normalizeRoles($roles, $locked);
     }
 
     /**
@@ -682,5 +1059,43 @@ class ModuleCatalogService
     private function hasAnyRole(array $roles, array $allowed): bool
     {
         return count(array_intersect($roles, $allowed)) > 0;
+    }
+
+    private function roleHasWritePermissionForModule(string $role, string $moduleId): bool
+    {
+        foreach (FeaturePermissionMap::MAP as $ability => $mapped) {
+            if (($mapped['level'] ?? '') !== self::ACCESS_WRITE) {
+                continue;
+            }
+            if (! in_array($moduleId, $mapped['modules'], true)) {
+                continue;
+            }
+            if ($this->rolesHavePermission([$role], $ability)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    private function rolesHavePermission(array $roles, string $permission): bool
+    {
+        foreach ($roles as $role) {
+            if ($role === 'superadmin') {
+                return true;
+            }
+            try {
+                if (Role::findByName($role, 'web')->hasPermissionTo($permission)) {
+                    return true;
+                }
+            } catch (\Throwable) {
+                continue;
+            }
+        }
+
+        return false;
     }
 }

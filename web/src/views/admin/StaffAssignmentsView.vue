@@ -6,13 +6,13 @@
         <h1>Staff assignments</h1>
         <p class="muted">Assign teachers to sections and subjects for scoping reports and approvals.</p>
       </div>
-      <button type="button" class="primary" @click="openCreate">Add assignment</button>
+      <button v-if="canWrite" type="button" class="primary" @click="openCreate">Add assignment</button>
     </div>
 
     <div v-if="err" class="error">{{ err }}</div>
     <div v-if="msg" class="ok">{{ msg }}</div>
 
-    <div class="card">
+    <div v-if="canWrite" class="card">
       <h2>Backfill suggestions</h2>
       <p class="muted small">From who marked attendance or posted homework. Review before applying.</p>
       <button type="button" :disabled="loadingSuggestions" @click="loadSuggestions">
@@ -74,7 +74,7 @@
             <td>{{ a.subject?.name || '—' }}</td>
             <td>{{ a.studyGroup?.name || a.study_group?.name || '—' }}</td>
             <td>
-              <button type="button" class="linkish danger" @click="remove(a)">Remove</button>
+              <button v-if="canWrite" type="button" class="linkish danger" @click="remove(a)">Remove</button>
             </td>
           </tr>
         </tbody>
@@ -102,7 +102,7 @@
       </div>
     </div>
 
-    <div class="card">
+    <div v-if="canWrite" class="card">
       <h2>Bulk assign</h2>
       <p class="muted small">One user, multiple section/subject rows (JSON array of objects with section_id, subject_id, …).</p>
       <label>User id <input v-model.number="bulk.user_id" type="number" /></label>
@@ -124,10 +124,13 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import api from '../../api/client'
 import AdminBackNav from '../../components/AdminBackNav.vue'
+import { useModulesStore } from '../../stores/modules'
 
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('configuration', false))
 const items = ref([])
 const suggestions = ref([])
 const err = ref('')

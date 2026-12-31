@@ -41,6 +41,7 @@ class ReportCardPdfTest extends TestCase
 
         Role::findOrCreate('teacher', 'web');
         Role::findOrCreate('admin', 'web');
+        Role::findOrCreate('parent', 'web');
         Permission::findOrCreate('view_marks_reports', 'web');
 
         $this->pastYear = AcademicYear::query()->create([
@@ -77,11 +78,11 @@ class ReportCardPdfTest extends TestCase
 
     public function test_report_card_requires_marks_permission(): void
     {
-        $teacher = User::factory()->create();
-        $teacher->syncRoles(['teacher']);
+        $parent = User::factory()->create();
+        $parent->syncRoles(['parent']);
         $student = $this->student(true);
 
-        Sanctum::actingAs($teacher);
+        Sanctum::actingAs($parent);
 
         $this->get('/api/efsc/students/'.$student->id.'/report-card')->assertForbidden();
     }

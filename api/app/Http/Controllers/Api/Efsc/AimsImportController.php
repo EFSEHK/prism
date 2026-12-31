@@ -5,17 +5,12 @@ namespace App\Http\Controllers\Api\Efsc;
 use App\Http\Controllers\Controller;
 use App\Models\DataImportLog;
 use App\Services\Aims\AimsCsvImportService;
-use App\Services\ModuleCatalogService;
 use App\Services\Notifications\NotificationDispatchService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
 class AimsImportController extends Controller
 {
-    public function __construct(
-        private readonly ModuleCatalogService $catalog,
-    ) {}
-
     public function logs(Request $request)
     {
         $this->authorizeImport($request);
@@ -98,8 +93,12 @@ class AimsImportController extends Controller
 
     private function authorizeImport(Request $request): void
     {
+        $needsWrite = ! in_array(strtoupper($request->method()), ['GET', 'HEAD'], true);
+        $access = app(\App\Services\FeatureAccess::class);
         abort_unless(
-            $this->catalog->userCanAccessModule($request->user(), 'aims-import', 'web'),
+            $needsWrite
+                ? $access->canWrite($request->user(), 'aims-import')
+                : $access->canRead($request->user(), 'aims-import'),
             403
         );
     }

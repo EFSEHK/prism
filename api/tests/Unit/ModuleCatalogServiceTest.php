@@ -79,7 +79,7 @@ class ModuleCatalogServiceTest extends TestCase
         $this->assertNotContains('apps', $ids);
         $this->assertNotContains('fees', $ids);
         $this->assertNotContains('leave', $ids);
-        $this->assertNotContains('reports', $ids);
+        $this->assertContains('reports', $ids);
         $this->assertNotContains('settings', $ids);
     }
 
@@ -219,7 +219,7 @@ class ModuleCatalogServiceTest extends TestCase
 
         $homework = collect($updated)->firstWhere('id', 'homework');
         $this->assertSame('live', $homework['status']);
-        $this->assertSame(['teacher', 'parent'], $homework['visible_roles']);
+        $this->assertEqualsCanonicalizing(['superadmin', 'teacher', 'parent'], $homework['visible_roles']);
         $this->assertDatabaseHas('module_settings', [
             'module_id' => 'homework',
             'status' => 'live',

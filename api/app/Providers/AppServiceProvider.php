@@ -9,9 +9,11 @@ use App\Checks\DatabaseSizeCheck;
 use App\Checks\OptimizationCheck;
 use App\Checks\TableSizesCheck;
 use App\Http\Middleware\EnsureDeveloperOrSuperadmin;
+use App\Services\FeatureAccess;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Health\Facades\Health;
@@ -39,6 +41,14 @@ class AppServiceProvider extends ServiceProvider
             'dev.portal',
             EnsureDeveloperOrSuperadmin::class
         );
+
+        Gate::before(function ($user, string $ability) {
+            if (! is_object($user) || ! method_exists($user, 'getRoleNames')) {
+                return null;
+            }
+
+            return app(FeatureAccess::class)->allowsAbility($user, $ability);
+        });
 
         RateLimiter::for('login', function (Request $request) {
             $id = strtolower(trim((string) $request->input('email', '')));

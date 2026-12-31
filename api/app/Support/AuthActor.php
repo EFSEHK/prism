@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Services\FeatureAccess;
 
 class AuthActor
 {
@@ -18,15 +19,21 @@ class AuthActor
     public static function canManageUsers(): bool
     {
         $actor = self::user();
+        if (! $actor) {
+            return false;
+        }
 
-        return $actor?->hasAnyRole(['superadmin', 'admin', 'computer_operator']) ?? false;
+        return app(FeatureAccess::class)->canRead($actor, 'users');
     }
 
     public static function canEditUsers(): bool
     {
         $actor = self::user();
+        if (! $actor) {
+            return false;
+        }
 
-        return $actor?->hasAnyRole(['superadmin', 'admin']) ?? false;
+        return app(FeatureAccess::class)->canWrite($actor, 'users');
     }
 
     public static function canImpersonateUsers(): bool

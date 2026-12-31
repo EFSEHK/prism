@@ -15,14 +15,20 @@ class OnlineClassController extends Controller
         $q = OnlineClassLink::query()->with(['subject:id,name', 'studyGroup:id,name', 'createdBy:id,name']);
 
         if ($request->user()->hasAnyRole(['parent', 'student'])) {
-            abort_unless($request->user()->can('view_own_online_classes'), 403);
+            abort_unless(
+                $request->user()->can('view_own_online_classes')
+                    || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'online'),
+                403
+            );
             $groupIds = $request->user()->hasRole('parent')
                 ? $request->user()->children()->pluck('study_group_id')->unique()
                 : collect([$request->user()->studentProfile?->study_group_id])->filter();
             $q->where('status', 'approved')->whereIn('study_group_id', $groupIds);
         } else {
             abort_unless(
-                $request->user()->can('manage_online_classes') || $request->user()->can('approve_online_classes'),
+                $request->user()->can('manage_online_classes')
+                    || $request->user()->can('approve_online_classes')
+                    || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'online'),
                 403
             );
             if ($request->filled('study_group_id')) {

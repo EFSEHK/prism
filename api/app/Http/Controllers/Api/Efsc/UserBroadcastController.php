@@ -83,7 +83,12 @@ class UserBroadcastController extends Controller
 
     public function pending(Request $request, UserBroadcastApprovalService $approvalService)
     {
-        abort_unless($request->user()->can('publish_user_broadcasts'), 403);
+        abort_unless(
+            $request->user()->can('publish_user_broadcasts')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'approvals')
+                || app(\App\Services\FeatureAccess::class)->canRead($request->user(), 'notifications'),
+            403
+        );
 
         $user = $request->user();
         $items = UserBroadcast::query()

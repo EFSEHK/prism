@@ -66,7 +66,7 @@ class ModuleAppsApiTest extends TestCase
 
         $attendance = collect($save->json('data'))->firstWhere('id', 'attendance');
         $this->assertSame('live', $attendance['status']);
-        $this->assertEqualsCanonicalizing(['teacher', 'parent'], $attendance['visible_roles']);
+        $this->assertEqualsCanonicalizing(['superadmin', 'teacher', 'parent'], $attendance['visible_roles']);
     }
 
     public function test_developer_can_list_apps(): void

@@ -13,7 +13,7 @@
       <div v-for="l in items" :key="l.id" class="item">
         <strong>{{ l.student?.first_name }} {{ l.student?.last_name }}</strong>
         {{ formatDate(l.start_date) }} – {{ formatDate(l.end_date) }} — <em>{{ l.status }}</em>
-        <template v-if="l.status === 'pending'">
+        <template v-if="canWrite && l.status === 'pending'">
           <button type="button" class="primary small" @click="decide(l.id, 'approved')">Approve</button>
           <button type="button" class="secondary small" @click="decide(l.id, 'rejected')">Reject</button>
         </template>
@@ -24,10 +24,15 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import api from '../api/client'
 import { paginated, formatDate } from '../composables/format'
+import { useModulesStore } from '../stores/modules'
+import { usePermissions } from '../composables/usePermissions'
 
+const modules = useModulesStore()
+const { can } = usePermissions()
+const canWrite = computed(() => modules.canWriteModule('leave', false) && can('manage_leave_requests'))
 const items = ref([])
 const status = ref('pending')
 const msg = ref('')

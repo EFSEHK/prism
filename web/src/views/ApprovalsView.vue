@@ -27,8 +27,11 @@
               <td>{{ b.author?.name ?? '—' }}</td>
               <td class="cell-body">{{ b.body || '—' }}</td>
               <td class="col-actions">
-                <button type="button" class="row-action" @click="approveBroadcast(b.id)">Approve</button>
-                <button type="button" class="row-action danger" @click="rejectBroadcast(b.id)">Reject</button>
+                <template v-if="canWrite">
+                  <button type="button" class="row-action" @click="approveBroadcast(b.id)">Approve</button>
+                  <button type="button" class="row-action danger" @click="rejectBroadcast(b.id)">Reject</button>
+                </template>
+                <span v-else class="muted">Read only</span>
               </td>
             </tr>
           </tbody>
@@ -50,7 +53,7 @@
             </span>
           </p>
           <pre class="payload">{{ JSON.stringify(d.payload_json, null, 2) }}</pre>
-          <div class="dispatch-actions">
+          <div v-if="canWrite" class="dispatch-actions">
             <button type="button" class="primary" @click="approveDispatch(d.id)">Approve</button>
             <button type="button" class="secondary" @click="rejectDispatch(d.id)">Reject</button>
           </div>
@@ -61,9 +64,12 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import api from '../api/client'
+import { useModulesStore } from '../stores/modules'
 
+const modules = useModulesStore()
+const canWrite = computed(() => modules.canWriteModule('approvals', false))
 const dispatches = ref([])
 const broadcasts = ref([])
 const loading = ref(true)

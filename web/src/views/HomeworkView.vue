@@ -1,7 +1,7 @@
 <template>
   <div>
     <h1>Homework</h1>
-    <p class="muted">Post diary entries for approval, or review pending submissions.</p>
+    <p class="muted">{{ canPost || canApprove ? 'Post diary entries for approval, or review pending submissions.' : 'View homework diary entries.' }}</p>
 
     <div v-if="tabs.length" class="tabs">
       <button
@@ -125,19 +125,22 @@ import { useRoute } from 'vue-router'
 import api from '../api/client'
 import { useAcademic } from '../composables/useAcademic'
 import { usePermissions } from '../composables/usePermissions'
+import { useModulesStore } from '../stores/modules'
 import { formatDate, paginated } from '../composables/format'
 
 const route = useRoute()
 const academic = useAcademic()
+const modules = useModulesStore()
 const { can } = usePermissions()
 
+const canView = computed(() => modules.canReadModule('homework', false))
 const canPost = computed(() => can('post_homework'))
 const canApprove = computed(() => can('approve_homework'))
 
 const tabs = computed(() => {
   const list = []
   if (canPost.value) list.push({ id: 'post', label: 'Post' })
-  if (canPost.value || canApprove.value) list.push({ id: 'diary', label: 'Diary' })
+  if (canView.value) list.push({ id: 'diary', label: 'Diary' })
   if (canApprove.value) list.push({ id: 'pending', label: 'Pending approval' })
   return list
 })
@@ -175,7 +178,7 @@ function setDefaultTab() {
 }
 
 async function loadDiary() {
-  if (!canPost.value && !canApprove.value) return
+  if (!canView.value) return
   loading.value = true
   err.value = ''
   try {

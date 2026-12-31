@@ -94,7 +94,7 @@ class FeeVoucherController extends Controller
     {
         $user = $request->user();
         $isParent = $user->hasRole('parent');
-        $isStaff = $user->can('manage_fee_vouchers') || $user->can('view_fee_accounting');
+        $isStaff = app(\App\Services\FeatureAccess::class)->canWrite($user, 'fees');
 
         abort_unless($isParent || $isStaff, 403);
 

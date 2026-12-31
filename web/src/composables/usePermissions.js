@@ -1,6 +1,8 @@
 import { computed } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useViewAsStore } from '../stores/viewAs'
+import { useModulesStore } from '../stores/modules'
+import { FEATURE_PERMISSION_MAP, accessMeets } from '../constants/featurePermissions'
 
 const ACADEMIC_ROLES = ['superadmin', 'admin', 'developer', 'computer_operator']
 const ROSTER_ROLES = ['computer_operator', 'section_head', 'class_incharge']
@@ -9,6 +11,7 @@ const AIMS_IMPORT_ROLES = ['superadmin', 'developer', 'admin', 'vice_principal',
 export function usePermissions() {
   const auth = useAuthStore()
   const viewAs = useViewAsStore()
+  const modules = useModulesStore()
 
   const permissionNames = computed(() => {
     if (viewAs.isImpersonating) return viewAs.impersonateUser?.permissions || []
@@ -25,6 +28,14 @@ export function usePermissions() {
   })
 
   function can(name) {
+    const mapped = FEATURE_PERMISSION_MAP[name]
+    if (mapped && modules.loaded) {
+      if (mapped.roles && !mapped.roles.some((role) => roleNames.value.includes(role))) {
+        return permissionNames.value.includes(name)
+      }
+      const allowed = mapped.modules.some((moduleId) => accessMeets(modules.accessFor(moduleId), mapped.level))
+      return allowed || permissionNames.value.includes(name)
+    }
     return permissionNames.value.includes(name)
   }
 
@@ -33,14 +44,14 @@ export function usePermissions() {
   }
 
   const canManageAcademic = computed(
-    () => can('manage_academic_structure') || hasRole(...ACADEMIC_ROLES),
+    () => can('manage_academic_structure') || modules.canReadModule('configuration', hasRole(...ACADEMIC_ROLES)),
   )
   const canManageRoster = computed(
-    () => can('manage_student_roster') || hasRole(...ROSTER_ROLES),
+    () => can('manage_student_roster') || modules.canReadModule('configuration', hasRole(...ROSTER_ROLES)),
   )
   const canConfigure = computed(() => canManageAcademic.value || canManageRoster.value)
   const canImportAims = computed(
-    () => can('import_aims_data') || hasRole(...AIMS_IMPORT_ROLES),
+    () => can('import_aims_data') || modules.canReadModule('aims-import', hasRole(...AIMS_IMPORT_ROLES)),
   )
 
   return {
