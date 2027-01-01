@@ -33,7 +33,10 @@ export function usePermissions() {
       if (mapped.roles && !mapped.roles.some((role) => roleNames.value.includes(role))) {
         return permissionNames.value.includes(name)
       }
-      const allowed = mapped.modules.some((moduleId) => accessMeets(modules.accessFor(moduleId), mapped.level))
+      const allowed = mapped.modules.some((moduleId) => {
+        if (mapped.action) return modules.canAction(moduleId, mapped.action, false)
+        return accessMeets(modules.accessFor(moduleId), mapped.level)
+      })
       return allowed || permissionNames.value.includes(name)
     }
     return permissionNames.value.includes(name)

@@ -27,8 +27,21 @@ class PermissionsMatrixController extends Controller
         $validated = $request->validate([
             'access' => 'required|array',
             'access.*' => 'array',
-            'access.*.*' => 'string|in:none,read,write',
         ]);
+
+        foreach ($validated['access'] as $roleMap) {
+            if (! is_array($roleMap)) {
+                abort(422, 'Invalid permissions matrix.');
+            }
+            foreach ($roleMap as $cell) {
+                if (is_string($cell) && in_array($cell, ['none', 'read', 'write'], true)) {
+                    continue;
+                }
+                if (! is_array($cell) || ! in_array($cell['access'] ?? null, ['none', 'read', 'write'], true)) {
+                    abort(422, 'Invalid permissions matrix.');
+                }
+            }
+        }
 
         return response()->json([
             'message' => 'Role permissions saved.',

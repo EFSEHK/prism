@@ -57,6 +57,16 @@ export const useModulesStore = defineStore('modules', () => {
     return accessFor(id) === 'write'
   }
 
+  function canAction(id, action, fallback = false) {
+    if (!loaded.value) return fallback
+    if (!canReadModule(id, false)) return false
+    const actions = moduleById(id)?.actions
+    if (actions && Object.prototype.hasOwnProperty.call(actions, action)) {
+      return Boolean(actions[action])
+    }
+    return canWriteModule(id, fallback)
+  }
+
   function moduleStatus(idOrModule) {
     const m = typeof idOrModule === 'string' ? moduleById(idOrModule) : idOrModule
     if (!m) return 'disabled'
@@ -105,6 +115,7 @@ export const useModulesStore = defineStore('modules', () => {
     accessFor,
     canReadModule,
     canWriteModule,
+    canAction,
     moduleStatus,
     clear,
     fetchModules,

@@ -3,7 +3,7 @@
     <AdminBackNav />
     <h1>Apps</h1>
     <p class="muted">
-      Set whether each app is accessible or greyed out as “Coming soon”. Role read/write access is managed on Permissions.
+      Set whether each app is accessible or greyed out as “Coming soon”. Role access is managed on Permissions.
     </p>
 
     <div v-if="err" class="error">{{ err }}</div>

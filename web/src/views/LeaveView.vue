@@ -32,7 +32,7 @@ import { usePermissions } from '../composables/usePermissions'
 
 const modules = useModulesStore()
 const { can } = usePermissions()
-const canWrite = computed(() => modules.canWriteModule('leave', false) && can('manage_leave_requests'))
+const canWrite = computed(() => modules.canAction('leave', 'decide', false) && can('manage_leave_requests'))
 const items = ref([])
 const status = ref('pending')
 const msg = ref('')

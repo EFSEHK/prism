@@ -3,9 +3,10 @@
     <AdminBackNav />
     <h1>Roles and permissions</h1>
     <p class="muted">
-      Superadmin only. First column is the role. Each feature cell is
-      <strong>—</strong> (hidden), <strong>Read</strong> (can see), or
-      <strong>Write</strong> (can see and add/edit).
+      Superadmin only. First column is the role. Access is
+      <strong>—</strong> (hidden) or <strong>Read</strong> (can see).
+      Simple features also have <strong>Write</strong> (add/edit).
+      Attendance, Marks, Homework, Online, and Leave use separate action columns.
     </p>
 
     <div class="tabs">
@@ -30,29 +31,59 @@
         <table class="matrix">
           <thead>
             <tr>
-              <th class="role-col">Role</th>
-              <th v-for="feature in features" :key="feature.id" :title="feature.label">
+              <th class="role-col" rowspan="2">Role</th>
+              <th
+                v-for="feature in features"
+                :key="feature.id"
+                :colspan="columnCount(feature)"
+                :title="feature.label"
+              >
                 <span>{{ feature.label }}</span>
               </th>
+            </tr>
+            <tr>
+              <template v-for="feature in features" :key="`${feature.id}-sub`">
+                <th v-if="isSplit(feature)" class="sub-col">Access</th>
+                <th v-else class="sub-col">Access</th>
+                <th
+                  v-for="action in feature.actions || []"
+                  :key="`${feature.id}-${action.id}`"
+                  class="sub-col"
+                >
+                  {{ action.label }}
+                </th>
+              </template>
             </tr>
           </thead>
           <tbody>
             <tr v-for="role in roles" :key="role.name">
               <th class="role-col" scope="row">{{ role.label }}</th>
-              <td v-for="feature in features" :key="`${role.name}-${feature.id}`">
-                <select
-                  class="access-select"
-                  :class="`level-${cellValue(role.name, feature.id)}`"
-                  :value="cellValue(role.name, feature.id)"
-                  :disabled="saving || cellLocked(role.name, feature)"
-                  :aria-label="`${role.label} ${feature.label}`"
-                  @change="setCell(role.name, feature.id, $event.target.value)"
-                >
-                  <option value="none">—</option>
-                  <option value="read">Read</option>
-                  <option v-if="!feature.read_only" value="write">Write</option>
-                </select>
-              </td>
+              <template v-for="feature in features" :key="`${role.name}-${feature.id}`">
+                <td>
+                  <select
+                    class="access-select"
+                    :class="`level-${cellAccess(role.name, feature.id)}`"
+                    :value="cellAccess(role.name, feature.id)"
+                    :disabled="saving || cellLocked(role.name, feature)"
+                    :aria-label="`${role.label} ${feature.label} access`"
+                    @change="setAccess(role.name, feature, $event.target.value)"
+                  >
+                    <option value="none">—</option>
+                    <option value="read">Read</option>
+                    <option v-if="!feature.read_only && !isSplit(feature)" value="write">Write</option>
+                  </select>
+                </td>
+                <td v-for="action in feature.actions || []" :key="`${role.name}-${feature.id}-${action.id}`">
+                  <input
+                    type="checkbox"
+                    class="action-check"
+                    :checked="cellAction(role.name, feature.id, action.id)"
+                    :disabled="saving || cellLocked(role.name, feature) || cellAccess(role.name, feature.id) === 'none'"
+                    :aria-label="`${role.label} ${feature.label} ${action.label}`"
+                    @change="setAction(role.name, feature, action.id, $event.target.checked)"
+                  />
+                </td>
+              </template>
             </tr>
           </tbody>
         </table>
@@ -141,8 +172,31 @@ async function loadUsers() {
   }
 }
 
-function cellValue(roleName, featureId) {
-  return access.value?.[featureId]?.[roleName] || 'none'
+function isSplit(feature) {
+  return Array.isArray(feature?.actions) && feature.actions.length > 0
+}
+
+function columnCount(feature) {
+  return 1 + (feature.actions?.length || 0)
+}
+
+function cellState(roleName, featureId) {
+  const raw = access.value?.[featureId]?.[roleName]
+  if (raw && typeof raw === 'object') {
+    return {
+      access: raw.access || 'none',
+      actions: { ...(raw.actions || {}) },
+    }
+  }
+  return { access: raw || 'none', actions: {} }
+}
+
+function cellAccess(roleName, featureId) {
+  return cellState(roleName, featureId).access
+}
+
+function cellAction(roleName, featureId, actionId) {
+  return Boolean(cellState(roleName, featureId).actions?.[actionId])
 }
 
 function cellLocked(roleName, feature) {
@@ -151,10 +205,31 @@ function cellLocked(roleName, feature) {
   return (feature.locked_roles || []).includes(roleName)
 }
 
-function setCell(roleName, featureId, value) {
+function writeCell(roleName, featureId, cell) {
   const next = { ...(access.value[featureId] || {}) }
-  next[roleName] = value
+  next[roleName] = cell
   access.value = { ...access.value, [featureId]: next }
+}
+
+function setAccess(roleName, feature, value) {
+  const cell = cellState(roleName, feature.id)
+  cell.access = value
+  if (value === 'none') {
+    Object.keys(cell.actions).forEach((key) => {
+      cell.actions[key] = false
+    })
+    feature.actions?.forEach((action) => {
+      cell.actions[action.id] = false
+    })
+  }
+  writeCell(roleName, feature.id, cell)
+}
+
+function setAction(roleName, feature, actionId, enabled) {
+  const cell = cellState(roleName, feature.id)
+  if (cell.access === 'none' && enabled) cell.access = 'read'
+  cell.actions[actionId] = enabled
+  writeCell(roleName, feature.id, cell)
 }
 
 async function saveMatrix() {
@@ -229,7 +304,11 @@ async function saveUserPerms() {
 .matrix { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: 0.82rem; }
 .matrix th, .matrix td { border-bottom: 1px solid #e4e4e7; border-right: 1px solid #f4f4f5; padding: 0.4rem 0.45rem; text-align: center; background: #fff; }
 .matrix thead th { position: sticky; top: 0; z-index: 2; background: #f4f4f5; font-weight: 600; vertical-align: bottom; }
-.matrix thead th span { display: inline-block; max-width: 5.5rem; line-height: 1.2; }
+.matrix thead tr:nth-child(2) th { top: 2.15rem; }
+.matrix thead th span { display: inline-block; max-width: 7.5rem; line-height: 1.2; }
+.sub-col { font-size: 0.72rem; font-weight: 600; color: #3f3f46; }
+.action-check { width: 1rem; height: 1rem; cursor: pointer; }
+.action-check:disabled { cursor: not-allowed; opacity: 0.55; }
 .role-col {
   position: sticky;
   left: 0;

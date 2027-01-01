@@ -93,7 +93,7 @@ export function useAdminPortal() {
     {
       id: 'permissions',
       title: 'Permissions',
-      description: 'Set none, read, or write access for each role and feature.',
+      description: 'Set hidden, read, write, and action access for each role and feature.',
       path: '/admin/permissions',
       accent: '#d97706',
       icon: '⚿',

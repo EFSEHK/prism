@@ -276,11 +276,11 @@ class ModuleCatalogService
             $roleAccess = $resolved['role_access'];
             foreach ($this->matrixRoles() as $role) {
                 if (in_array($role, $roles, true)) {
-                    if (($roleAccess[$role] ?? self::ACCESS_NONE) === self::ACCESS_NONE) {
-                        $roleAccess[$role] = $this->defaultAccessWhenVisible($definition, $role);
+                    if ($this->cellAccess($roleAccess[$role] ?? self::ACCESS_NONE) === self::ACCESS_NONE) {
+                        $roleAccess[$role] = $this->defaultCellWhenVisible($definition, $role);
                     }
                 } else {
-                    $roleAccess[$role] = self::ACCESS_NONE;
+                    $roleAccess[$role] = $this->noneCell((string) $definition['id']);
                 }
             }
             $roleAccess = $this->normalizeRoleAccess($roleAccess, $definition);
@@ -365,6 +365,10 @@ class ModuleCatalogService
                 'read_only' => (bool) ($definition['read_only'] ?? false),
                 'editable' => (bool) ($definition['editable'] ?? true),
                 'locked_roles' => $definition['locked_roles'] ?? [],
+                'actions' => array_map(
+                    fn (array $action) => ['id' => $action['id'], 'label' => $action['label']],
+                    FeaturePermissionMap::actionsFor($resolved['id'])
+                ),
             ];
             $access[$resolved['id']] = $resolved['role_access'];
         }
@@ -377,7 +381,7 @@ class ModuleCatalogService
     }
 
     /**
-     * @param  array<string, array<string, string>>  $access
+     * @param  array<string, array<string, mixed>>  $access
      * @return array<string, mixed>
      */
     public function syncPermissionsMatrix(array $access): array
@@ -451,7 +455,7 @@ class ModuleCatalogService
         $highest = self::ACCESS_NONE;
         $roleAccess = $resolved['role_access'] ?? [];
         foreach ($roles as $role) {
-            $level = $roleAccess[strtolower($role)] ?? self::ACCESS_NONE;
+            $level = $this->cellLevel($roleAccess[strtolower($role)] ?? self::ACCESS_NONE, (string) ($resolved['id'] ?? ''));
             $highest = FeaturePermissionMap::highest($highest, $level);
         }
 
@@ -460,6 +464,56 @@ class ModuleCatalogService
         }
 
         return $highest;
+    }
+
+    /**
+     * @param  list<string>  $roles
+     * @return array<string, bool>
+     */
+    public function actionsForRoles(array $roles, array|string $resolvedOrId): array
+    {
+        $resolved = is_array($resolvedOrId)
+            ? $resolvedOrId
+            : $this->resolvedById($resolvedOrId);
+
+        $moduleId = is_array($resolved) ? (string) ($resolved['id'] ?? '') : (string) $resolvedOrId;
+        $actions = $this->emptyActions($moduleId);
+        if ($resolved === null || ($resolved['status'] ?? null) === 'disabled') {
+            return $actions;
+        }
+
+        $roleAccess = $resolved['role_access'] ?? [];
+        foreach ($roles as $role) {
+            $cell = $this->normalizeCell($roleAccess[strtolower($role)] ?? self::ACCESS_NONE, $resolved, strtolower($role));
+            if (($cell['access'] ?? self::ACCESS_NONE) === self::ACCESS_NONE) {
+                continue;
+            }
+            foreach ($cell['actions'] as $actionId => $enabled) {
+                if ($enabled) {
+                    $actions[$actionId] = true;
+                }
+            }
+        }
+
+        return $actions;
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function actionsForUser(User $user, string $moduleId): array
+    {
+        $roles = $user->getRoleNames()
+            ->map(fn (string $name) => strtolower($name))
+            ->values()
+            ->all();
+
+        return $this->actionsForRoles($roles, $moduleId);
+    }
+
+    public function roleCanAction(string $role, string $moduleId, string $action): bool
+    {
+        return (bool) ($this->actionsForRoles([strtolower($role)], $moduleId)[$action] ?? false);
     }
 
     /**
@@ -507,7 +561,11 @@ class ModuleCatalogService
                 continue;
             }
 
-            $enabled[] = $this->toModulePayload($resolved, $this->accessForRoles($roles, $resolved));
+            $enabled[] = $this->toModulePayload(
+                $resolved,
+                $this->accessForRoles($roles, $resolved),
+                $this->actionsForRoles($roles, $resolved),
+            );
         }
 
         return $enabled;
@@ -534,7 +592,11 @@ class ModuleCatalogService
             'write_roles' => [],
         ]);
 
-        $modules = [$this->toModulePayload($dashboard, $this->accessForRoles($roles, $dashboard))];
+        $modules = [$this->toModulePayload(
+            $dashboard,
+            $this->accessForRoles($roles, $dashboard),
+            $this->actionsForRoles($roles, $dashboard),
+        )];
 
         foreach (self::LEARNER_MODULE_IDS as $id) {
             $definition = $byId->get($id);
@@ -549,7 +611,7 @@ class ModuleCatalogService
             if ($access === self::ACCESS_NONE) {
                 continue;
             }
-            $modules[] = $this->toModulePayload($resolved, $access);
+            $modules[] = $this->toModulePayload($resolved, $access, $this->actionsForRoles($roles, $resolved));
         }
 
         return $modules;
@@ -568,7 +630,7 @@ class ModuleCatalogService
      *   route_mobile: string|null
      * }
      */
-    private function toModulePayload(array $definition, string $access = self::ACCESS_READ): array
+    private function toModulePayload(array $definition, string $access = self::ACCESS_READ, array $actions = []): array
     {
         $status = $definition['status'] ?? $this->defaultStatus($definition);
         if (! in_array($status, self::STATUSES, true)) {
@@ -585,6 +647,7 @@ class ModuleCatalogService
             'route_web' => $definition['route_web'],
             'route_mobile' => $definition['route_mobile'],
             'access' => $access,
+            'actions' => $actions,
         ];
     }
 
@@ -942,13 +1005,13 @@ class ModuleCatalogService
     /**
      * @param  array<string, mixed>  $definition
      * @param  list<string>  $visible
-     * @return array<string, string>
+     * @return array<string, array{access: string, actions: array<string, bool>}>
      */
     private function defaultRoleAccess(array $definition, array $visible): array
     {
         $access = [];
         foreach ($this->matrixRoles() as $role) {
-            $access[$role] = $this->computeDefaultAccess($definition, $role, $visible);
+            $access[$role] = $this->computeDefaultCell($definition, $role, $visible);
         }
 
         return $this->normalizeRoleAccess($access, $definition);
@@ -957,39 +1020,61 @@ class ModuleCatalogService
     /**
      * @param  array<string, mixed>  $definition
      * @param  list<string>  $visible
+     * @return array{access: string, actions: array<string, bool>}
      */
-    private function computeDefaultAccess(array $definition, string $role, array $visible): string
+    private function computeDefaultCell(array $definition, string $role, array $visible): array
     {
         $role = strtolower($role);
         if ($role === 'superadmin') {
-            return $this->maxAccess($definition);
+            return $this->maxCell($definition);
         }
 
         $locked = $definition['locked_roles'] ?? [];
         if (! in_array($role, $visible, true) && ! in_array($role, $locked, true)) {
-            return self::ACCESS_NONE;
+            return $this->noneCell((string) $definition['id']);
         }
 
-        return $this->defaultAccessWhenVisible($definition, $role);
+        return $this->defaultCellWhenVisible($definition, $role);
     }
 
     /**
      * @param  array<string, mixed>  $definition
+     * @return array{access: string, actions: array<string, bool>}
      */
-    private function defaultAccessWhenVisible(array $definition, string $role): string
+    private function defaultCellWhenVisible(array $definition, string $role): array
     {
+        $moduleId = (string) $definition['id'];
         if (! empty($definition['read_only'])) {
-            return self::ACCESS_READ;
-        }
-        if ($role === 'superadmin' || in_array($role, $definition['write_roles'] ?? [], true)) {
-            return self::ACCESS_WRITE;
+            return $this->makeCell(self::ACCESS_READ, $moduleId);
         }
 
-        if ($this->roleHasWritePermissionForModule($role, (string) $definition['id'])) {
-            return self::ACCESS_WRITE;
+        $grantAll = $role === 'superadmin' || in_array($role, $definition['write_roles'] ?? [], true);
+        if ($moduleId === 'leave' && $role === 'parent') {
+            $grantAll = false;
+        }
+        if (! FeaturePermissionMap::isSplit($moduleId)) {
+            if ($grantAll || $this->roleHasWritePermissionForModule($role, $moduleId)) {
+                return $this->makeCell(self::ACCESS_WRITE, $moduleId);
+            }
+
+            return $this->makeCell(self::ACCESS_READ, $moduleId);
         }
 
-        return self::ACCESS_READ;
+        $actions = $this->emptyActions($moduleId);
+        $any = false;
+        foreach (FeaturePermissionMap::actionsFor($moduleId) as $action) {
+            $enabled = $grantAll;
+            if (! $enabled && $action['permission'] !== '' && $this->rolesHavePermission([$role], $action['permission'])) {
+                $enabled = true;
+            }
+            if (! $enabled && $action['id'] === 'submit' && $role === 'parent') {
+                $enabled = true;
+            }
+            $actions[$action['id']] = $enabled;
+            $any = $any || $enabled;
+        }
+
+        return $this->makeCell(self::ACCESS_READ, $moduleId, $actions);
     }
 
     /**
@@ -1001,55 +1086,222 @@ class ModuleCatalogService
     }
 
     /**
+     * @param  array<string, mixed>  $definition
+     * @return array{access: string, actions: array<string, bool>}
+     */
+    private function maxCell(array $definition): array
+    {
+        $moduleId = (string) $definition['id'];
+        if (! empty($definition['read_only'])) {
+            return $this->makeCell(self::ACCESS_READ, $moduleId);
+        }
+        if (FeaturePermissionMap::isSplit($moduleId)) {
+            return $this->makeCell(self::ACCESS_READ, $moduleId, $this->allActions($moduleId));
+        }
+
+        return $this->makeCell(self::ACCESS_WRITE, $moduleId);
+    }
+
+    /**
      * @param  array<string, mixed>  $access
      * @param  array<string, mixed>  $definition
-     * @return array<string, string>
+     * @return array<string, array{access: string, actions: array<string, bool>}>
      */
     private function normalizeRoleAccess(array $access, array $definition): array
     {
         $normalized = [];
         $editable = (bool) ($definition['editable'] ?? true);
         $visible = $definition['visible_roles'] ?? [];
+        $moduleId = (string) $definition['id'];
 
         foreach ($this->matrixRoles() as $role) {
-            $level = $access[$role] ?? null;
-            if (! is_string($level) || ! in_array($level, self::ACCESS_LEVELS, true)) {
-                $level = $this->computeDefaultAccess($definition, $role, is_array($visible) ? $visible : []);
-            }
-
-            if (! empty($definition['read_only']) && $level === self::ACCESS_WRITE) {
-                $level = self::ACCESS_READ;
-            }
+            $raw = $access[$role] ?? null;
+            $cell = $this->normalizeCell($raw, $definition, $role);
 
             if ($role === 'superadmin') {
-                $level = $this->maxAccess($definition);
+                $cell = $this->maxCell($definition);
             } elseif (! $editable) {
-                $level = $this->computeDefaultAccess($definition, $role, is_array($visible) ? $visible : []);
-            } elseif (in_array($role, $definition['locked_roles'] ?? [], true) && $level === self::ACCESS_NONE) {
-                $level = $this->defaultAccessWhenVisible($definition, $role);
+                $cell = $this->computeDefaultCell($definition, $role, is_array($visible) ? $visible : []);
+            } elseif (in_array($role, $definition['locked_roles'] ?? [], true) && $cell['access'] === self::ACCESS_NONE) {
+                $cell = $this->defaultCellWhenVisible($definition, $role);
             }
 
-            $normalized[$role] = $level;
+            if (! empty($definition['read_only'])) {
+                $cell['access'] = $cell['access'] === self::ACCESS_NONE ? self::ACCESS_NONE : self::ACCESS_READ;
+                $cell['actions'] = $this->emptyActions($moduleId);
+            }
+
+            if ($cell['access'] === self::ACCESS_NONE) {
+                $cell = $this->noneCell($moduleId);
+            } elseif (FeaturePermissionMap::isSplit($moduleId) && $cell['access'] === self::ACCESS_WRITE) {
+                $cell['access'] = self::ACCESS_READ;
+            }
+
+            $normalized[$role] = $cell;
         }
 
         return $normalized;
     }
 
     /**
-     * @param  array<string, string>  $roleAccess
+     * @param  array<string, mixed>  $roleAccess
      * @param  list<string>  $locked
      * @return list<string>
      */
     private function visibleRolesFromAccess(array $roleAccess, array $locked): array
     {
         $roles = [];
-        foreach ($roleAccess as $role => $level) {
-            if ($level !== self::ACCESS_NONE) {
+        foreach ($roleAccess as $role => $cell) {
+            if ($this->cellAccess($cell) !== self::ACCESS_NONE) {
                 $roles[] = $role;
             }
         }
 
         return $this->normalizeRoles($roles, $locked);
+    }
+
+    /**
+     * @param  array<string, mixed>  $definition
+     * @return array{access: string, actions: array<string, bool>}
+     */
+    private function normalizeCell(mixed $raw, array $definition, string $role): array
+    {
+        $moduleId = (string) $definition['id'];
+        if (is_string($raw) && in_array($raw, self::ACCESS_LEVELS, true)) {
+            if ($raw === self::ACCESS_NONE) {
+                return $this->noneCell($moduleId);
+            }
+            if ($raw === self::ACCESS_READ) {
+                return $this->makeCell(self::ACCESS_READ, $moduleId);
+            }
+
+            if (FeaturePermissionMap::isSplit($moduleId)) {
+                return $this->legacyWriteCell($definition, $role);
+            }
+
+            return $this->makeCell(self::ACCESS_WRITE, $moduleId);
+        }
+
+        if (! is_array($raw)) {
+            return $this->computeDefaultCell($definition, $role, $definition['visible_roles'] ?? []);
+        }
+
+        $level = $raw['access'] ?? $raw['level'] ?? null;
+        if (! is_string($level) || ! in_array($level, self::ACCESS_LEVELS, true)) {
+            return $this->computeDefaultCell($definition, $role, $definition['visible_roles'] ?? []);
+        }
+
+        $actions = $this->emptyActions($moduleId);
+        $incoming = is_array($raw['actions'] ?? null) ? $raw['actions'] : [];
+        foreach (FeaturePermissionMap::actionIds($moduleId) as $actionId) {
+            $actions[$actionId] = (bool) ($incoming[$actionId] ?? false);
+        }
+
+        if ($level === self::ACCESS_WRITE && FeaturePermissionMap::isSplit($moduleId) && $incoming === []) {
+            return $this->legacyWriteCell($definition, $role);
+        }
+
+        return $this->makeCell($level, $moduleId, $actions);
+    }
+
+    /**
+     * Previous matrices stored a single Write flag. Keep that grant, except
+     * parent leave Write meant submit, not decide.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array{access: string, actions: array<string, bool>}
+     */
+    private function legacyWriteCell(array $definition, string $role): array
+    {
+        $moduleId = (string) $definition['id'];
+        if ($moduleId === 'leave' && $role === 'parent') {
+            return $this->makeCell(self::ACCESS_READ, $moduleId, ['submit' => true, 'decide' => false]);
+        }
+
+        return $this->makeCell(self::ACCESS_READ, $moduleId, $this->allActions($moduleId));
+    }
+
+    /**
+     * @param  array<string, bool>  $actions
+     * @return array{access: string, actions: array<string, bool>}
+     */
+    private function makeCell(string $access, string $moduleId, array $actions = []): array
+    {
+        $normalized = $this->emptyActions($moduleId);
+        foreach ($normalized as $actionId => $_) {
+            $normalized[$actionId] = (bool) ($actions[$actionId] ?? false);
+        }
+
+        return [
+            'access' => $access,
+            'actions' => $normalized,
+        ];
+    }
+
+    /**
+     * @return array{access: string, actions: array<string, bool>}
+     */
+    private function noneCell(string $moduleId): array
+    {
+        return $this->makeCell(self::ACCESS_NONE, $moduleId);
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function emptyActions(string $moduleId): array
+    {
+        $actions = [];
+        foreach (FeaturePermissionMap::actionIds($moduleId) as $actionId) {
+            $actions[$actionId] = false;
+        }
+
+        return $actions;
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function allActions(string $moduleId): array
+    {
+        $actions = [];
+        foreach (FeaturePermissionMap::actionIds($moduleId) as $actionId) {
+            $actions[$actionId] = true;
+        }
+
+        return $actions;
+    }
+
+    private function cellAccess(mixed $cell): string
+    {
+        if (is_string($cell) && in_array($cell, self::ACCESS_LEVELS, true)) {
+            return $cell;
+        }
+        if (is_array($cell) && isset($cell['access']) && is_string($cell['access'])) {
+            return $cell['access'];
+        }
+
+        return self::ACCESS_NONE;
+    }
+
+    private function cellLevel(mixed $cell, string $moduleId): string
+    {
+        $access = $this->cellAccess($cell);
+        if ($access === self::ACCESS_NONE) {
+            return self::ACCESS_NONE;
+        }
+        if (! FeaturePermissionMap::isSplit($moduleId)) {
+            return $access === self::ACCESS_WRITE ? self::ACCESS_WRITE : self::ACCESS_READ;
+        }
+
+        $actions = is_array($cell) ? ($cell['actions'] ?? []) : [];
+        foreach ($actions as $enabled) {
+            if ($enabled) {
+                return self::ACCESS_WRITE;
+            }
+        }
+
+        return self::ACCESS_READ;
     }
 
     /**

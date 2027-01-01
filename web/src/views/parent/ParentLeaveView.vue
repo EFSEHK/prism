@@ -35,7 +35,7 @@ import { childName, formatDate } from '../../composables/format'
 
 const parent = useParentStore()
 const modules = useModulesStore()
-const canWrite = computed(() => modules.canWriteModule('leave', false))
+const canWrite = computed(() => modules.canAction('leave', 'submit', false))
 const child = computed(() => parent.selectedChild)
 const { items, loading, err, load } = useParentList('/efsc/leave-requests')
 

@@ -30,7 +30,10 @@ class EnsureFeatureAccess
         if ($needsWrite && $this->isLearnerOwnedMutation($request, $user, $moduleId)) {
             abort_unless($this->access->canRead($user, $moduleId), 403, 'You do not have access to this feature.');
         } elseif ($needsWrite) {
-            $allowed = $this->access->canWrite($user, $moduleId);
+            $action = $this->actionFor($request, $moduleId);
+            $allowed = $action !== null
+                ? $this->access->canAction($user, $moduleId, $action)
+                : $this->access->canWrite($user, $moduleId);
             if (! $allowed && $moduleId === 'settings') {
                 $allowed = $this->access->canWrite($user, 'configuration');
             }
@@ -58,6 +61,24 @@ class EnsureFeatureAccess
         }
 
         return false;
+    }
+
+    private function actionFor(Request $request, string $moduleId): ?string
+    {
+        $path = trim($request->path(), '/');
+        if (str_starts_with($path, 'api/')) {
+            $path = substr($path, 4);
+        }
+        return match ($moduleId) {
+            'attendance' => str_contains($path, '/verify') ? 'approve' : 'mark',
+            'marks' => str_starts_with($path, 'efsc/assessments')
+                ? 'assessments'
+                : (str_contains($path, '/verify') ? 'verify' : 'enter'),
+            'homework' => preg_match('#/(approve|reject)$#', $path) === 1 ? 'approve' : 'post',
+            'online' => preg_match('#/(approve|reject)$#', $path) === 1 ? 'approve' : 'create',
+            'leave' => str_contains($path, '/decide') ? 'decide' : 'submit',
+            default => null,
+        };
     }
 
     private function moduleFor(Request $request): ?string

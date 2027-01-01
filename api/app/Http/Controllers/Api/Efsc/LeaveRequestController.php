@@ -33,7 +33,7 @@ class LeaveRequestController extends Controller
     public function store(Request $request)
     {
         abort_unless(
-            $request->user()->hasRole('parent') && app(\App\Services\FeatureAccess::class)->canWrite($request->user(), 'leave'),
+            $request->user()->hasRole('parent') && app(\App\Services\FeatureAccess::class)->canAction($request->user(), 'leave', 'submit'),
             403
         );
 
